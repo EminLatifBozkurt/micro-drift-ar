@@ -193,6 +193,31 @@ h1 span {
 
 .error-text { color: #ff4d6d; font-size: 0.78rem; min-height: 14px; text-align: center; font-weight: 700; }
 
+/* Garaj Araç & Pist Sekmeleri */
+.car-tabs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(75px, 1fr));
+  gap: 6px;
+}
+
+.tab-btn {
+  padding: 7px 6px;
+  border-radius: 7px;
+  border: 1px solid rgba(0, 245, 255, 0.25);
+  background: rgba(5, 10, 24, 0.65);
+  color: #a8b8e0;
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.tab-btn.active {
+  background: rgba(0, 245, 255, 0.22);
+  border-color: #00f5ff;
+  color: #fff;
+  box-shadow: 0 0 10px rgba(0, 245, 255, 0.35);
+}
+
 /* Garaj Swatch'lar */
 .garage-row {
   display: flex;

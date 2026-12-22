@@ -23,9 +23,18 @@
   const lobbyXpEl = document.getElementById('lobby-xp');
   const lobbyXpFill = document.getElementById('lobby-xp-fill');
 
+  // --- Araç Sınıfları & Fizik İstatistikleri ---
+  const CAR_CLASSES = {
+    drift: { accel: 15.5, nitroAccel: 24, turn: 2.5, driftTurn: 3.7, jump: 5.6, stunMult: 1.0 },
+    buggy: { accel: 14.2, nitroAccel: 21, turn: 2.2, driftTurn: 3.1, jump: 7.4, stunMult: 0.45 },
+    f1:    { accel: 18.2, nitroAccel: 29, turn: 2.6, driftTurn: 3.4, jump: 5.0, stunMult: 1.15 }
+  };
+
   // --- Profil & Garaj ---
   const profile = {
     name: 'PILOT',
+    carType: 'drift',
+    trackType: 'circuit',
     bodyColor: '#00f5ff',
     rimColor: '#ffffff',
     rocketColor: '#ff5500',
@@ -47,11 +56,31 @@
   function rebuildShowcaseCar() {
     if (showcaseCar) scene.remove(showcaseCar);
     if (!isPlaying) {
-      showcaseCar = createCarMesh(profile.bodyColor, profile.rimColor);
+      showcaseCar = createCarMesh(profile.bodyColor, profile.rimColor, profile.carType);
       showcaseCar.position.set(0, 0.2, 0);
       showcaseCar.scale.setScalar(1.6);
     }
   }
+
+  document.querySelectorAll('#car-tabs .tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#car-tabs .tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      profile.carType = btn.dataset.car;
+      playTone(700, 0.08, 'sine', 0.06);
+      rebuildShowcaseCar();
+    });
+  });
+
+  document.querySelectorAll('#track-tabs .tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#track-tabs .tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      profile.trackType = btn.dataset.track;
+      playTone(580, 0.08, 'sine', 0.06);
+      rebuildTrack(profile.trackType);
+    });
+  });
 
   function bindSwatches(containerId, key) {
     const container = document.getElementById(containerId);
@@ -138,21 +167,38 @@
   dirLight.position.set(10, 20, 12);
   scene.add(dirLight);
 
-  // --- Görünür Neon Yarış Pisti ---
-  const trackCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-6, 0, -6.5),
-    new THREE.Vector3(6, 0, -6.5),
-    new THREE.Vector3(9.5, 0, -2.5),
-    new THREE.Vector3(9.5, 0, 2.5),
-    new THREE.Vector3(6, 0, 6.5),
-    new THREE.Vector3(0, 0, 5.2),
-    new THREE.Vector3(-6, 0, 6.5),
-    new THREE.Vector3(-9.5, 0, 2.5),
-    new THREE.Vector3(-9.5, 0, -2.5)
-  ], true);
-  const trackPoints = trackCurve.getSpacedPoints(120);
+  // --- 2 Farklı Yarış Pisti (Dinamik Oluşturma) ---
+  const TRACK_DEFS = {
+    circuit: [
+      new THREE.Vector3(-6, 0, -6.5), new THREE.Vector3(6, 0, -6.5),
+      new THREE.Vector3(9.5, 0, -2.5), new THREE.Vector3(9.5, 0, 2.5),
+      new THREE.Vector3(6, 0, 6.5), new THREE.Vector3(0, 0, 5.2),
+      new THREE.Vector3(-6, 0, 6.5), new THREE.Vector3(-9.5, 0, 2.5),
+      new THREE.Vector3(-9.5, 0, -2.5)
+    ],
+    fig8: [
+      new THREE.Vector3(-8, 0, -5.5), new THREE.Vector3(-2, 0, -5.5),
+      new THREE.Vector3(2, 0, 5.5), new THREE.Vector3(8, 0, 5.5),
+      new THREE.Vector3(9.5, 0, 0), new THREE.Vector3(8, 0, -5.5),
+      new THREE.Vector3(2, 0, -5.5), new THREE.Vector3(-2, 0, 5.5),
+      new THREE.Vector3(-8, 0, 5.5), new THREE.Vector3(-9.5, 0, 0)
+    ]
+  };
 
-  function buildTrackRoad() {
+  let trackCurve = new THREE.CatmullRomCurve3(TRACK_DEFS.circuit, true);
+  let trackPoints = trackCurve.getSpacedPoints(120);
+  let trackGroup = new THREE.Group();
+  scene.add(trackGroup);
+  let checkpoints = [];
+
+  function rebuildTrack(type) {
+    scene.remove(trackGroup);
+    trackGroup = new THREE.Group();
+    scene.add(trackGroup);
+
+    trackCurve = new THREE.CatmullRomCurve3(TRACK_DEFS[type] || TRACK_DEFS.circuit, true);
+    trackPoints = trackCurve.getSpacedPoints(120);
+
     const divisions = 120;
     const roadWidth = 3.5;
     const vertices = [], indices = [], leftEdgePts = [], rightEdgePts = [];
@@ -180,16 +226,16 @@
     roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
     roadGeo.setIndex(indices);
     roadGeo.computeVertexNormals();
-    scene.add(new THREE.Mesh(roadGeo, new THREE.MeshStandardMaterial({
+    trackGroup.add(new THREE.Mesh(roadGeo, new THREE.MeshStandardMaterial({
       color: 0x181d34, roughness: 0.7, metalness: 0.25, side: THREE.DoubleSide
     })));
 
-    scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(leftEdgePts), new THREE.LineBasicMaterial({ color: 0x00f5ff })));
-    scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(rightEdgePts), new THREE.LineBasicMaterial({ color: 0xff2a85 })));
+    trackGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(leftEdgePts), new THREE.LineBasicMaterial({ color: 0x00f5ff })));
+    trackGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(rightEdgePts), new THREE.LineBasicMaterial({ color: 0xff2a85 })));
 
     for (let i = 0; i < divisions; i += 4) {
       const p1 = trackPoints[i], p2 = trackPoints[(i + 2) % divisions];
-      scene.add(new THREE.Line(
+      trackGroup.add(new THREE.Line(
         new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(p1.x, 0.05, p1.z), new THREE.Vector3(p2.x, 0.05, p2.z)]),
         new THREE.LineBasicMaterial({ color: 0xffffff, opacity: 0.5, transparent: true })
       ));
@@ -202,9 +248,27 @@
     );
     startMesh.rotation.x = -Math.PI / 2;
     startMesh.position.set(startP.x, 0.04, startP.z);
-    scene.add(startMesh);
+    trackGroup.add(startMesh);
+
+    checkpoints = [0.0, 0.25, 0.5, 0.75].map((t, idx) => {
+      const p = trackCurve.getPointAt(t);
+      const tan = trackCurve.getTangentAt(t);
+      const group = new THREE.Group();
+      const mat = new THREE.MeshBasicMaterial({ color: idx === 0 ? 0xffe600 : 0x00f5ff });
+      const left = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.9, 0.25), mat);
+      left.position.set(-1.9, 0.95, 0);
+      const right = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.9, 0.25), mat);
+      right.position.set(1.9, 0.95, 0);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(4.05, 0.22, 0.25), mat);
+      top.position.set(0, 1.9, 0);
+      group.add(left, right, top);
+      group.position.set(p.x, 0, p.z);
+      group.rotation.y = Math.atan2(tan.x, tan.z);
+      trackGroup.add(group);
+      return { x: p.x, z: p.z };
+    });
   }
-  buildTrackRoad();
+  rebuildTrack('circuit');
 
   // Zıplama Rampaları
   const ramps = [
@@ -219,25 +283,6 @@
     rampMesh.position.set(r.x, 0.14, r.z);
     rampMesh.rotation.set(0.22, r.rotY, 0);
     scene.add(rampMesh);
-  });
-
-  // Checkpoint Kapıları
-  const checkpoints = [0.0, 0.25, 0.5, 0.75].map((t, idx) => {
-    const p = trackCurve.getPointAt(t);
-    const tan = trackCurve.getTangentAt(t);
-    const group = new THREE.Group();
-    const mat = new THREE.MeshBasicMaterial({ color: idx === 0 ? 0xffe600 : 0x00f5ff });
-    const left = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.9, 0.25), mat);
-    left.position.set(-1.9, 0.95, 0);
-    const right = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.9, 0.25), mat);
-    right.position.set(1.9, 0.95, 0);
-    const top = new THREE.Mesh(new THREE.BoxGeometry(4.05, 0.22, 0.25), mat);
-    top.position.set(0, 1.9, 0);
-    group.add(left, right, top);
-    group.position.set(p.x, 0, p.z);
-    group.rotation.y = Math.atan2(tan.x, tan.z);
-    scene.add(group);
-    return { x: p.x, z: p.z };
   });
 
   // Dönen Power-Up Kutuları (Roket + Nitro doldurur)
@@ -283,59 +328,68 @@
     playTone(300, 0.12, 'triangle', 0.08);
   }
 
-  // Profesyonel Detaylı Cyberpunk RC Araba Modeli
-  function createCarMesh(bodyHex, rimHex = '#ffffff') {
+  // 3 Farklı 3D Araç Modeli (Drift, Buggy, Hyper F1)
+  function createCarMesh(bodyHex, rimHex = '#ffffff', carType = 'drift') {
     const car = new THREE.Group();
+    const bodyMat = new THREE.MeshStandardMaterial({ color: bodyHex, emissive: bodyHex, emissiveIntensity: 0.3, roughness: 0.2, metalness: 0.7 });
 
-    // Gövde
-    const body = new THREE.Mesh(
-      new THREE.BoxGeometry(0.95, 0.32, 1.7),
-      new THREE.MeshStandardMaterial({ color: bodyHex, emissive: bodyHex, emissiveIntensity: 0.3, roughness: 0.2, metalness: 0.7 })
-    );
-    body.position.y = 0.28;
+    const isF1 = carType === 'f1';
+    const isBuggy = carType === 'buggy';
+
+    const bodyW = isF1 ? 0.72 : (isBuggy ? 1.1 : 0.95);
+    const bodyH = isBuggy ? 0.45 : (isF1 ? 0.22 : 0.32);
+    const bodyL = isF1 ? 2.1 : (isBuggy ? 1.55 : 1.7);
+
+    const body = new THREE.Mesh(new THREE.BoxGeometry(bodyW, bodyH, bodyL), bodyMat);
+    body.position.y = isBuggy ? 0.44 : 0.28;
     car.add(body);
 
-    // Kabin
     const cabin = new THREE.Mesh(
-      new THREE.BoxGeometry(0.72, 0.24, 0.75),
+      new THREE.BoxGeometry(bodyW * 0.72, 0.24, 0.72),
       new THREE.MeshStandardMaterial({ color: 0x0b0f1e, roughness: 0.1, metalness: 0.9 })
     );
-    cabin.position.set(0, 0.52, -0.08);
+    cabin.position.set(0, isBuggy ? 0.72 : 0.5, -0.08);
     car.add(cabin);
 
-    // Arka Spoiler Kanat
     const wing = new THREE.Mesh(
-      new THREE.BoxGeometry(0.98, 0.06, 0.22),
-      new THREE.MeshStandardMaterial({ color: bodyHex, emissive: bodyHex, emissiveIntensity: 0.5 })
+      new THREE.BoxGeometry(isF1 ? 1.25 : 0.98, 0.06, 0.26),
+      new THREE.MeshStandardMaterial({ color: bodyHex, emissive: bodyHex, emissiveIntensity: 0.55 })
     );
-    wing.position.set(0, 0.58, -0.78);
+    wing.position.set(0, isBuggy ? 0.78 : 0.56, -bodyL * 0.46);
     car.add(wing);
 
-    // Ön Farlar & Arka Stop Lambaları
+    if (isF1) {
+      const frontWing = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.05, 0.25), bodyMat);
+      frontWing.position.set(0, 0.14, bodyL * 0.48);
+      car.add(frontWing);
+    }
+
     const headMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const tailMat = new THREE.MeshBasicMaterial({ color: 0xff1e42 });
-    [-0.3, 0.3].forEach((x) => {
+    [-bodyW * 0.32, bodyW * 0.32].forEach((x) => {
       const h = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.09, 0.06), headMat);
-      h.position.set(x, 0.32, 0.86);
+      h.position.set(x, isBuggy ? 0.46 : 0.32, bodyL * 0.5 + 0.02);
       const t = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.08, 0.06), tailMat);
-      t.position.set(x, 0.32, -0.86);
+      t.position.set(x, isBuggy ? 0.46 : 0.32, -bodyL * 0.5 - 0.02);
       car.add(h, t);
     });
 
-    // Alt Neon Underglow
     const underglow = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.1, 1.8),
+      new THREE.PlaneGeometry(bodyW + 0.25, bodyL + 0.15),
       new THREE.MeshBasicMaterial({ color: bodyHex, transparent: true, opacity: 0.35, side: THREE.DoubleSide })
     );
     underglow.rotation.x = -Math.PI / 2;
     underglow.position.y = 0.05;
     car.add(underglow);
 
-    // Tekerlekler
-    const wheelGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.16, 12);
+    const wheelR = isBuggy ? 0.3 : 0.19;
+    const wheelW = isBuggy ? 0.24 : 0.16;
+    const wheelGeo = new THREE.CylinderGeometry(wheelR, wheelR, wheelW, 12);
     wheelGeo.rotateZ(Math.PI / 2);
     const wheelMat = new THREE.MeshBasicMaterial({ color: rimHex });
-    [[-0.5, 0.19, 0.52], [0.5, 0.19, 0.52], [-0.5, 0.19, -0.52], [0.5, 0.19, -0.52]].forEach(([x, y, z]) => {
+    const wx = bodyW * 0.55;
+    const wz = bodyL * 0.33;
+    [[-wx, wheelR, wz], [wx, wheelR, wz], [-wx, wheelR, -wz], [wx, wheelR, -wz]].forEach(([x, y, z]) => {
       const w = new THREE.Mesh(wheelGeo, wheelMat);
       w.position.set(x, y, z);
       car.add(w);
@@ -555,8 +609,8 @@
     lobbyEl.classList.add('hidden');
     hudEl.classList.remove('hidden');
     hudRoom.textContent = roomLabel;
-    myCarMesh = createCarMesh(profile.bodyColor, profile.rimColor);
-    if (spawnBot) botCar = { mesh: createCarMesh('#ff2a85', '#ffe600'), t: 0.01, speed: 0.088, stunTimer: 0 };
+    myCarMesh = createCarMesh(profile.bodyColor, profile.rimColor, profile.carType);
+    if (spawnBot) botCar = { mesh: createCarMesh('#ff2a85', '#ffe600', 'f1'), t: 0.01, speed: 0.088, stunTimer: 0 };
     resetRacePositions();
   }
 
@@ -686,14 +740,15 @@
       nitroFill.style.width = `${Math.round(carState.nitro)}%`;
 
       if (raceCanMove) {
+        const stats = CAR_CLASSES[profile.carType] || CAR_CLASSES.drift;
         if (carState.stunTimer > 0) {
           carState.stunTimer -= dt;
           carState.vx *= 0.9;
           carState.vz *= 0.9;
         } else {
           const steer = (input.left ? 1 : 0) - (input.right ? 1 : 0);
-          carState.rot += steer * (input.drift ? 3.5 : 2.4) * dt;
-          const accel = (input.gas ? (usingNitro ? 24 : 15) : 0) - (input.brake ? 10 : 0);
+          carState.rot += steer * (input.drift ? stats.driftTurn : stats.turn) * dt;
+          const accel = (input.gas ? (usingNitro ? stats.nitroAccel : stats.accel) : 0) - (input.brake ? 10 : 0);
           carState.vx += Math.sin(carState.rot) * accel * dt;
           carState.vz += Math.cos(carState.rot) * accel * dt;
           const friction = input.drift ? 0.975 : 0.94;
@@ -703,7 +758,7 @@
 
         ramps.forEach((r) => {
           if (carState.y <= 0.05 && Math.hypot(carState.x - r.x, carState.z - r.z) < 1.3 && speedVal > 3) {
-            carState.vy = 5.6;
+            carState.vy = stats.jump;
             vibrate(25);
             playTone(440, 0.18, 'sine', 0.08);
           }
@@ -722,7 +777,7 @@
         for (const obs of obstacles) {
           if (carState.y < 0.6 && Math.hypot(carState.x - obs.x, carState.z - obs.z) < 0.9) {
             carState.vx *= -0.6; carState.vz *= -0.6;
-            carState.stunTimer = 0.4; camShake = 0.35;
+            carState.stunTimer = 0.4 * stats.stunMult; camShake = 0.35;
             vibrate(45); playTone(160, 0.15, 'square', 0.09);
           }
         }
