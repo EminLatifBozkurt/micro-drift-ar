@@ -1,0 +1,21 @@
+{
+  "name": "micro-drift-ar",
+  "version": "1.0.0",
+  "description": "Micro-Drift AR — Çok Oyunculu Mobil AR Yarış & Roket Savaşı",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "android:init": "npx cap add android",
+    "android:sync": "npx cap sync android",
+    "android:open": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor/core": "^6.0.0",
+    "@capacitor/android": "^6.0.0",
+    "@capacitor/haptics": "^6.0.0",
+    "@capacitor/status-bar": "^6.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.0.0"
+  }
+}

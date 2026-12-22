@@ -1,0 +1,302 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+body {
+  overflow: hidden;
+  background: radial-gradient(circle at center, #141a33 0%, #070912 100%);
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  color: #fff;
+}
+
+#ar-camera, #game-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+}
+
+#ar-camera { object-fit: cover; z-index: 0; display: none; }
+#game-canvas { z-index: 1; }
+
+.hidden { display: none !important; }
+
+/* --- Lobi & Garaj --- */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(7, 9, 18, 0.72);
+  backdrop-filter: blur(8px);
+  padding: 14px;
+}
+
+.lobby-shell {
+  width: min(96vw, 760px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.brand-header { text-align: center; }
+
+.badge {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 2px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(0, 245, 255, 0.15);
+  border: 1px solid rgba(0, 245, 255, 0.45);
+  color: #00f5ff;
+  margin-bottom: 6px;
+}
+
+h1 { font-size: clamp(1.6rem, 4vw, 2.3rem); letter-spacing: 2px; }
+h1 span { color: #00f5ff; text-shadow: 0 0 14px #00f5ff; }
+
+.lobby-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+}
+
+.panel {
+  background: rgba(15, 20, 40, 0.88);
+  border: 1px solid rgba(0, 245, 255, 0.3);
+  border-radius: 16px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 0 28px rgba(0, 245, 255, 0.12);
+}
+
+.panel-title {
+  font-size: 0.85rem;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #00f5ff;
+  margin-bottom: 4px;
+}
+
+.field-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #8b96ba;
+  letter-spacing: 1px;
+}
+
+.sci-input {
+  width: 100%;
+  padding: 11px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.95rem;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.sci-input.code { text-align: center; letter-spacing: 4px; }
+
+.join-row { display: flex; gap: 8px; }
+
+.sci-btn {
+  padding: 12px 14px;
+  border: none;
+  border-radius: 10px;
+  font-weight: 800;
+  font-size: 0.9rem;
+  letter-spacing: 0.8px;
+  color: #fff;
+  cursor: pointer;
+  transition: transform 0.1s;
+}
+
+.sci-btn:active { transform: scale(0.96); }
+.sci-btn.primary { background: linear-gradient(135deg, #00d2ff, #0066ff); }
+.sci-btn.accent { background: linear-gradient(135deg, #ff2a85, #ff6b00); min-width: 90px; }
+.sci-btn.secondary { background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.2); }
+
+.error-text { color: #ff4d6d; font-size: 0.82rem; min-height: 16px; text-align: center; }
+
+/* Garaj Swatch'lar */
+.garage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  color: #cbd5f5;
+}
+
+.swatches { display: flex; gap: 8px; }
+
+.swatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+}
+
+.swatch.active {
+  border-color: #fff;
+  box-shadow: 0 0 12px #fff;
+  transform: scale(1.12);
+}
+
+.xp-bar-wrap { margin-top: auto; padding-top: 8px; }
+.xp-meta { display: flex; justify-content: space-between; font-size: 0.75rem; color: #9aa4c2; margin-bottom: 4px; }
+.xp-track { height: 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.xp-fill { width: 15%; height: 100%; background: linear-gradient(90deg, #00f5ff, #39ff14); transition: width 0.3s; }
+
+/* --- Oyun İçi Sci-Fi HUD --- */
+#hud { position: fixed; inset: 0; z-index: 5; pointer-events: none; }
+
+.hud-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  justify-content: center;
+  align-items: center;
+  pointer-events: auto;
+}
+
+.hud-chip {
+  background: rgba(8, 12, 26, 0.75);
+  border: 1px solid rgba(0, 245, 255, 0.35);
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  letter-spacing: 0.6px;
+  backdrop-filter: blur(4px);
+}
+
+.nitro-chip { display: flex; align-items: center; gap: 6px; }
+.nitro-bar-bg { width: 70px; height: 9px; border-radius: 999px; background: rgba(255,255,255,0.18); overflow: hidden; }
+.nitro-fill { width: 50%; height: 100%; background: linear-gradient(90deg, #00f5ff, #ff2a85); }
+
+.ar-pill {
+  background: linear-gradient(135deg, #ff2a85, #ff6b00);
+  border: none;
+  color: #fff;
+  padding: 7px 14px;
+  border-radius: 8px;
+  font-weight: 800;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.ar-pill.cam {
+  background: linear-gradient(135deg, #00c6ff, #0072ff);
+}
+
+#minimap {
+  position: absolute;
+  top: 62px;
+  right: 14px;
+  background: rgba(8, 12, 26, 0.72);
+  border: 1px solid rgba(0, 245, 255, 0.45);
+  border-radius: 10px;
+  backdrop-filter: blur(4px);
+}
+
+.countdown {
+  position: absolute;
+  top: 44%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 5rem;
+  font-weight: 900;
+  color: #00f5ff;
+  text-shadow: 0 0 30px #00f5ff, 0 0 60px #ff2a85;
+  animation: popIn 0.25s ease-out;
+}
+
+/* Light Wars AR Tag Card */
+.tag-card {
+  position: absolute;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: linear-gradient(135deg, rgba(255, 42, 133, 0.92), rgba(15, 20, 45, 0.95));
+  border: 2px solid #00f5ff;
+  border-radius: 12px;
+  padding: 10px 22px;
+  text-align: center;
+  box-shadow: 0 0 25px rgba(255, 42, 133, 0.55);
+  animation: popIn 0.2s ease-out;
+}
+
+@keyframes popIn {
+  from { transform: translateX(-50%) scale(0.8); opacity: 0; }
+  to { transform: translateX(-50%) scale(1); opacity: 1; }
+}
+
+.tag-title { font-size: 1.05rem; font-weight: 900; letter-spacing: 1px; }
+.tag-sub { font-size: 0.8rem; color: #e2f8ff; margin-top: 2px; }
+
+/* İki El Dokunmatik Kontroller */
+.touch-controls {
+  position: absolute;
+  bottom: 16px;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  pointer-events: none;
+}
+
+.touch-left, .touch-right { pointer-events: auto; }
+.touch-left { display: flex; gap: 12px; }
+.touch-right { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+.tactical-row, .drive-row { display: flex; gap: 10px; }
+
+.ctrl-btn {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  background: rgba(12, 18, 36, 0.65);
+  color: #fff;
+  font-weight: 900;
+  font-size: 1.15rem;
+  backdrop-filter: blur(4px);
+}
+
+.ctrl-btn.mini { width: 54px; height: 54px; font-size: 1.2rem; }
+.ctrl-btn:active { transform: scale(0.92); background: rgba(0, 245, 255, 0.5); }
+.ctrl-btn.gas { background: rgba(0, 210, 120, 0.55); }
+.ctrl-btn.drift { background: rgba(255, 190, 0, 0.55); font-size: 0.82rem; }
+.ctrl-btn.fire { background: rgba(255, 42, 133, 0.75); }
+.ctrl-btn.nitro { background: rgba(0, 245, 255, 0.65); }
+.ctrl-btn.obs { background: rgba(160, 90, 255, 0.7); }
+
+/* Maç Sonu Kartı */
+.finish-card {
+  width: min(90vw, 380px);
+  background: rgba(15, 20, 40, 0.95);
+  border: 2px solid #00f5ff;
+  border-radius: 18px;
+  padding: 24px;
+  text-align: center;
+  box-shadow: 0 0 36px rgba(0, 245, 255, 0.35);
+}
+
+.finish-card h2 { font-size: 1.8rem; margin: 8px 0; }
+.finish-xp { color: #39ff14; font-weight: 800; margin-bottom: 18px; }
+.finish-actions { display: flex; flex-direction: column; gap: 10px; }
