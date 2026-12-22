@@ -1,0 +1,16 @@
+{
+  "name": "Micro-Drift AR",
+  "short_name": "Micro-Drift",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#070912",
+  "theme_color": "#00f5ff",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml"
+    }
+  ]
+}

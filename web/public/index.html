@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#070912" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <title>Micro-Drift AR</title>
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -35,6 +37,10 @@
           </div>
 
           <button id="btn-solo" class="sci-btn secondary">🤖 SOLO + AI BOT YARIŞI</button>
+
+          <label class="field-label" style="margin-top:4px;">SUNUCU ADRESİ (APK İÇİN OPSİYONEL)</label>
+          <input id="input-server" class="sci-input" type="text" placeholder="Örn: 192.168.1.5:3000" style="font-size:0.8rem;padding:8px 10px;" />
+
           <p id="lobby-error" class="error-text"></p>
         </div>
 
@@ -86,6 +92,7 @@
     <div class="hud-top">
       <div class="hud-chip">ODA <strong id="hud-room">SOLO</strong></div>
       <div class="hud-chip">TUR <strong id="hud-lap">1/3</strong></div>
+      <div class="hud-chip">DRIFT <strong id="hud-drift-score">0</strong></div>
       <div class="hud-chip">SÜRE <strong id="hud-timer">00:00.0</strong></div>
       <div class="hud-chip">HIZ <strong id="hud-speed">0</strong></div>
       <div class="hud-chip">ROKET <strong id="hud-ammo">3</strong></div>

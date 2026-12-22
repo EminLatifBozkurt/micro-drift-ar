@@ -10,6 +10,7 @@
 
   const hudRoom = document.getElementById('hud-room');
   const hudLap = document.getElementById('hud-lap');
+  const hudDriftScore = document.getElementById('hud-drift-score');
   const hudTimer = document.getElementById('hud-timer');
   const hudSpeed = document.getElementById('hud-speed');
   const hudAmmo = document.getElementById('hud-ammo');
@@ -39,6 +40,19 @@
   }
   addXp(0);
 
+  const inputServer = document.getElementById('input-server');
+  inputServer.value = localStorage.getItem('microdrift_server') || '';
+
+  let showcaseCar = null;
+  function rebuildShowcaseCar() {
+    if (showcaseCar) scene.remove(showcaseCar);
+    if (!isPlaying) {
+      showcaseCar = createCarMesh(profile.bodyColor, profile.rimColor);
+      showcaseCar.position.set(0, 0.2, 0);
+      showcaseCar.scale.setScalar(1.6);
+    }
+  }
+
   function bindSwatches(containerId, key) {
     const container = document.getElementById(containerId);
     container.querySelectorAll('.swatch').forEach((btn) => {
@@ -47,6 +61,7 @@
         btn.classList.add('active');
         profile[key] = btn.dataset.color;
         playTone(620, 0.08, 'sine', 0.06);
+        rebuildShowcaseCar();
       });
     });
   }
@@ -58,8 +73,32 @@
     if (navigator.vibrate) navigator.vibrate(pattern);
   }
 
-  // --- Prosedürel Web Audio SFX ---
+  // --- Prosedürel Web Audio SFX + Sürekli Dinamik Motor Sesi ---
   const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  let engineOsc = null;
+  let engineGain = null;
+
+  function ensureEngineAudio() {
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    if (!engineOsc) {
+      engineOsc = audioCtx.createOscillator();
+      engineGain = audioCtx.createGain();
+      engineOsc.type = 'triangle';
+      engineOsc.frequency.value = 65;
+      engineGain.gain.value = 0.0001;
+      engineOsc.connect(engineGain);
+      engineGain.connect(audioCtx.destination);
+      engineOsc.start();
+    }
+  }
+
+  function updateEngineAudio(speedVal, active) {
+    if (!engineOsc || !engineGain) return;
+    const targetFreq = 65 + speedVal * 18;
+    const targetGain = active ? Math.min(0.06, 0.015 + speedVal * 0.004) : 0.0001;
+    engineOsc.frequency.setTargetAtTime(targetFreq, audioCtx.currentTime, 0.06);
+    engineGain.gain.setTargetAtTime(targetGain, audioCtx.currentTime, 0.08);
+  }
   function playTone(freq, duration, type = 'sawtooth', vol = 0.08) {
     if (audioCtx.state === 'suspended') audioCtx.resume();
     const osc = audioCtx.createOscillator();
@@ -321,7 +360,7 @@
     x: -6, y: 0, z: -6.5, rot: Math.PI / 2,
     vx: 0, vy: 0, vz: 0,
     ammo: 3, lap: 1, nextCp: 1,
-    nitro: 60, stunTimer: 0, lastFire: 0, lastObs: 0
+    nitro: 60, driftScore: 0, stunTimer: 0, lastFire: 0, lastObs: 0
   };
 
   const input = { left: false, right: false, gas: false, brake: false, drift: false, nitro: false };
@@ -426,12 +465,14 @@
     carState.x = startP.x; carState.y = 0; carState.z = startP.z - 0.6;
     carState.vx = 0; carState.vy = 0; carState.vz = 0;
     carState.rot = Math.PI / 2;
-    carState.lap = 1; carState.nextCp = 1; carState.ammo = 3; carState.nitro = 60;
+    carState.lap = 1; carState.nextCp = 1; carState.ammo = 3; carState.nitro = 60; carState.driftScore = 0;
     hudLap.textContent = '1/3';
     hudAmmo.textContent = '3';
+    hudDriftScore.textContent = '0';
     hudTimer.textContent = '00:00.0';
     finishEl.classList.add('hidden');
     isPlaying = true;
+    ensureEngineAudio();
     startCountdown();
   }
 
@@ -443,11 +484,15 @@
     if (myCarMesh) { scene.remove(myCarMesh); myCarMesh = null; }
     if (botCar) { scene.remove(botCar.mesh); botCar = null; }
     if (ws) { ws.close(); ws = null; }
+    updateEngineAudio(0, false);
+    rebuildShowcaseCar();
   };
 
   function connectAndStart(mode, roomCode = '') {
     errorEl.textContent = '';
     profile.name = (document.getElementById('input-name').value || 'PILOT').trim().toUpperCase();
+    const customServer = inputServer.value.trim();
+    if (customServer) localStorage.setItem('microdrift_server', customServer);
 
     if (mode === 'solo') {
       startGame('SOLO + BOT', 0, true);
@@ -455,7 +500,10 @@
     }
 
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    ws = new WebSocket(`${proto}://${location.host}`);
+    const wsUrl = customServer
+      ? (customServer.startsWith('ws') ? customServer : `${proto}://${customServer}`)
+      : `${proto}://${location.host}`;
+    ws = new WebSocket(wsUrl);
 
     ws.onopen = () => ws.send(JSON.stringify({ type: mode === 'create' ? 'create_room' : 'join_room', roomCode }));
 
@@ -503,6 +551,7 @@
   }
 
   function startGame(roomLabel, spawnIndex, spawnBot) {
+    if (showcaseCar) { scene.remove(showcaseCar); showcaseCar = null; }
     lobbyEl.classList.add('hidden');
     hudEl.classList.remove('hidden');
     hudRoom.textContent = roomLabel;
@@ -613,6 +662,7 @@
 
       const speedVal = Math.hypot(carState.vx, carState.vz);
       hudSpeed.textContent = Math.round(speedVal * 12);
+      updateEngineAudio(speedVal, raceCanMove);
 
       const usingNitro = raceCanMove && input.nitro && carState.nitro > 2 && input.gas;
       if (usingNitro) {
@@ -624,6 +674,8 @@
       } else {
         if (raceCanMove && input.drift && speedVal > 2.5) {
           carState.nitro = Math.min(100, carState.nitro + 25 * dt);
+          carState.driftScore += Math.round(speedVal * 18 * dt);
+          hudDriftScore.textContent = carState.driftScore;
           if (Math.random() < 0.5) {
             spawnParticles(carState.x, 0.1, carState.z, 0xffe600, 1, 2.5);
           }
@@ -720,6 +772,11 @@
         ws.send(JSON.stringify({ type: 'state', x: carState.x, y: carState.y, z: carState.z, rot: carState.rot }));
       }
       drawMinimap();
+    } else if (showcaseCar) {
+      // Lobide 3D Garaj Vitrini Dönüşü
+      showcaseCar.rotation.y += 0.65 * dt;
+      camera.position.lerp(new THREE.Vector3(0, 2.6, 5.2), 0.08);
+      camera.lookAt(0, 0.4, 0);
     }
 
     if (botCar && raceCanMove) {
@@ -791,5 +848,6 @@
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
 
+  rebuildShowcaseCar();
   requestAnimationFrame(animate);
 })();
