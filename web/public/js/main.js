@@ -5,10 +5,36 @@ import { createCarMesh, buildTrack } from './models.js';
 import { NetworkClient } from './network.js';
 import { UIManager } from './ui.js';
 import { ARWorldManager } from './ar-xr.js';
+import { scanCameraAndGenerateTrack } from './scanner.js';
 
 const audio = new AudioManager();
 const ui = new UIManager();
 const profile = loadProfile();
+
+// --- Arka Kamerayı Otomatik Başlat (Gerçek Dünya Arka Planı) ---
+const videoEl = document.getElementById('ar-camera');
+const scanOverlay = document.getElementById('scan-overlay');
+let cameraStarted = false;
+
+async function startLiveRearCamera() {
+  if (cameraStarted) return true;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return false;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false
+    });
+    videoEl.srcObject = stream;
+    await videoEl.play().catch(() => {});
+    cameraStarted = true;
+    document.body.style.background = 'transparent';
+    return true;
+  } catch {
+    return false;
+  }
+}
+// Açılır açılmaz arka kamerayı açmayı dene
+startLiveRearCamera();
 
 // Kare hızından bağımsız sönümleme: 60fps'teki "kare başı kalan oran"ı dt'ye çevirir
 const damp = (perFrame60, dt) => Math.pow(perFrame60, dt * 60);
@@ -124,10 +150,10 @@ function rebuildShowcase() {
   }
 }
 
-function switchTrack(type) {
+function switchTrack(type, customData = null) {
   profile.trackType = type;
   arenaRoot.remove(track.trackGroup);
-  track = buildTrack(arenaRoot, type);
+  track = buildTrack(arenaRoot, type, customData);
 }
 
 function addXp(amount) {
@@ -447,20 +473,59 @@ document.querySelectorAll('#track-tabs .tab-btn').forEach((btn) => {
   });
 });
 
+let pendingRoom = null;
+
+function openScanFlow(roomLabel, withBot) {
+  pendingRoom = { roomLabel, withBot };
+  ui.el.lobby.classList.add('hidden');
+  ui.el.hud.classList.add('hidden');
+  ui.el.finish.classList.add('hidden');
+  if (showcaseCar) { arenaRoot.remove(showcaseCar); showcaseCar = null; }
+  arenaRoot.visible = false;
+  scanOverlay.classList.remove('hidden');
+  startLiveRearCamera();
+}
+
+function confirmScanAndStart() {
+  scanOverlay.classList.add('hidden');
+  const scanned = scanCameraAndGenerateTrack(videoEl);
+  switchTrack('scanned', scanned);
+  arenaRoot.visible = true;
+  audio.playTone(840, 0.16, 'sine', 0.1);
+  ui.vibrate(35);
+
+  const info = pendingRoom || { roomLabel: 'SOLO + BOT', withBot: true };
+  startGame(info.roomLabel, info.withBot);
+  ui.showTagCard(
+    '📷 ORTAM TARANDI!',
+    `${scanned.worldObstacles.length} gerçek cisim algılandı, özel uzun parkur kuruldu!`,
+    2600
+  );
+}
+
 function launchMode(mode) {
   ui.showError('');
   profile.name = (ui.el.inputName.value || 'PILOT').trim().toUpperCase().slice(0, 12);
   profile.serverUrl = ui.el.inputServer.value.trim();
   saveProfile(profile);
   enterMobileGameMode();
+  startLiveRearCamera();
   if (mode === 'solo') {
     myId = 'SOLO';
     mySlot = 0;
-    startGame('SOLO + BOT', true);
+    openScanFlow('SOLO + BOT', true);
   } else {
     net.connect(mode, ui.el.inputCode.value, profile.serverUrl, profile);
   }
 }
+
+document.getElementById('btn-scan-capture').onclick = confirmScanAndStart;
+document.getElementById('btn-rescan').onclick = () => {
+  if (!isPlaying) return;
+  cancelCountdown();
+  raceCanMove = false;
+  openScanFlow(ui.el.room.textContent, !!botCar);
+};
 
 document.getElementById('btn-create').onclick = () => launchMode('create');
 document.getElementById('btn-join').onclick = () => launchMode('join');
@@ -630,8 +695,37 @@ function updatePlayerPhysics(dt, usingNitro) {
 
   carState.x += carState.vx * dt;
   carState.z += carState.vz * dt;
-  if (Math.abs(carState.x) > 11.5) { carState.x = Math.sign(carState.x) * 11.5; carState.vx *= -0.4; }
-  if (Math.abs(carState.z) > 9.5) { carState.z = Math.sign(carState.z) * 9.5; carState.vz *= -0.4; }
+  const maxX = (track.bounds && track.bounds.x) || 18.5;
+  const maxZ = (track.bounds && track.bounds.z) || 13.5;
+  if (Math.abs(carState.x) > maxX) { carState.x = Math.sign(carState.x) * maxX; carState.vx *= -0.4; }
+  if (Math.abs(carState.z) > maxZ) { carState.z = Math.sign(carState.z) * maxZ; carState.vz *= -0.4; }
+
+  // Kameradan Algılanan Gerçek Dünya Cisimleriyle (Masa, Bardak, Kitap) Çarpışma!
+  for (const wObs of (track.worldObstacles || [])) {
+    if (carState.y > (wObs.height || 1.2)) continue;
+    const dx = carState.x - wObs.x;
+    const dz = carState.z - wObs.z;
+    const minDist = (wObs.radius || 1.1) + 0.55;
+    const d = Math.hypot(dx, dz);
+    if (d < minDist && d > 0.0001) {
+      const nx = dx / d;
+      const nz = dz / d;
+      carState.x = wObs.x + nx * minDist;
+      carState.z = wObs.z + nz * minDist;
+      const vn = carState.vx * nx + carState.vz * nz;
+      if (vn < 0) {
+        carState.vx -= 1.65 * vn * nx;
+        carState.vz -= 1.65 * vn * nz;
+        if (carState.stunTimer <= 0) {
+          carState.stunTimer = 0.3 * stats.stunMult;
+          camShake = 0.4;
+          ui.vibrate(45);
+          audio.playTone(150, 0.16, 'square', 0.1);
+          spawnParticles(carState.x, 0.35, carState.z, 0xff2a85, 8, 4.5);
+        }
+      }
+    }
+  }
 
   // Engel çarpışması: içinden geçme yok, dışarı it + hızı yansıt
   for (const obs of obstacles) {

@@ -1,5 +1,5 @@
 // Ağ öncelikli önbellek: güncel kod her zaman gelir, internet yoksa önbellekten açılır
-const CACHE_NAME = 'micro-drift-ar-v3';
+const CACHE_NAME = 'micro-drift-ar-v4';
 const ASSETS = [
   './',
   './index.html',
@@ -14,7 +14,8 @@ const ASSETS = [
   './js/models.js',
   './js/network.js',
   './js/ui.js',
-  './js/ar-xr.js'
+  './js/ar-xr.js',
+  './js/scanner.js'
 ];
 
 self.addEventListener('install', (event) => {

@@ -10,8 +10,27 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- 3D Sahne (AR modunda telefon kamerası bunun arkasında görünür) -->
+  <!-- Canlı Arka Kamera (Oyun açılır açılmaz gerçek dünyayı gösterir) -->
+  <video id="ar-camera" autoplay playsinline muted></video>
+  <!-- 3D Sahne (Şeffaf arka plan, kameranın üstünde) -->
   <canvas id="game-canvas"></canvas>
+
+  <!-- Ortam Tarama & Otomatik Parkur Üretme Ekranı -->
+  <div id="scan-overlay" class="overlay hidden">
+    <div class="scan-frame">
+      <div class="scan-line"></div>
+      <div class="scan-corner tl"></div>
+      <div class="scan-corner tr"></div>
+      <div class="scan-corner bl"></div>
+      <div class="scan-corner br"></div>
+      <div class="scan-ui">
+        <div class="badge">📷 GERÇEK DÜNYA TARAYICI</div>
+        <h2>YARIŞ ALANINI GÖSTER</h2>
+        <p>Kamerayı masaya, odaya veya eşyaların olduğu yere tut.<br/>Uygulama cisimleri algılayıp aralarından uzun 3D parkur kuracak!</p>
+        <button id="btn-scan-capture" class="sci-btn primary">⚡ TARA &amp; PİST OLUŞTUR</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Ana Lobi & Garaj Ekranı (Light Wars AR Tarzı) -->
   <div id="lobby-overlay" class="overlay">
@@ -112,9 +131,10 @@
         <div class="nitro-bar-bg"><div id="nitro-fill" class="nitro-fill"></div></div>
       </div>
       <button id="btn-mute" class="ar-pill cam">🔊</button>
+      <button id="btn-rescan" class="ar-pill cam">🔄 YENİ PİST TARA</button>
       <button id="btn-cam-toggle" class="ar-pill cam">🎥 KAMERA</button>
       <button id="btn-replace" class="ar-pill cam">📍 TAŞI</button>
-      <button id="btn-ar-toggle" class="ar-pill">📷 AR</button>
+      <button id="btn-ar-toggle" class="ar-pill">📷 6DoF AR</button>
     </div>
 
     <!-- Canlı Mini Harita (Radar) -->

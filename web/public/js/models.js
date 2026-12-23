@@ -147,13 +147,14 @@ export function createCarMesh(parent, bodyHex, rimHex = '#ffffff', carType = 'dr
   return car;
 }
 
-export function buildTrack(parent, trackType) {
+export function buildTrack(parent, trackType, customData = null) {
   const trackGroup = new THREE.Group();
-  const rawPts = (TRACK_DEFS[trackType] || TRACK_DEFS.circuit).map(([x, z]) => new THREE.Vector3(x, 0, z));
+  const sourcePts = (customData && customData.waypoints) ? customData.waypoints : (TRACK_DEFS[trackType] || TRACK_DEFS.circuit);
+  const rawPts = sourcePts.map(([x, z]) => new THREE.Vector3(x, 0, z));
   const trackCurve = new THREE.CatmullRomCurve3(rawPts, true);
-  const divisions = 140;
+  const divisions = 180;
   const trackPoints = trackCurve.getSpacedPoints(divisions);
-  const roadWidth = 3.7;
+  const roadWidth = 3.8;
 
   const vertices = [], indices = [], leftEdgePts = [], rightEdgePts = [];
   for (let i = 0; i <= divisions; i++) {
@@ -242,8 +243,8 @@ export function buildTrack(parent, trackType) {
     return { x: p.x, z: p.z };
   });
 
-  // Dönen Power-Up Kristalleri
-  const powerups = [0.18, 0.42, 0.68, 0.9].map((t) => {
+  // Dönen Power-Up Kristalleri (Uzun pistte 6 adet)
+  const powerups = [0.12, 0.28, 0.45, 0.62, 0.78, 0.92].map((t) => {
     const p = trackCurve.getPointAt(t);
     const mesh = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.42, 0),
@@ -254,15 +255,15 @@ export function buildTrack(parent, trackType) {
     return { mesh, x: p.x, z: p.z, cooldown: 0 };
   });
 
-  // Neon Zıplama Rampaları — her pistte yolun üzerine, yol yönüne göre yerleşir
+  // Neon Zıplama Rampaları — 3 adet, yol yönüne göre yerleşir
   const rampMat = new THREE.MeshStandardMaterial({ color: 0xff8800, emissive: 0xff4400, emissiveIntensity: 0.6, metalness: 0.5 });
-  const ramps = [0.1, 0.6].map((t) => {
+  const ramps = [0.16, 0.5, 0.82].map((t) => {
     const p = trackCurve.getPointAt(t);
     const tan = trackCurve.getTangentAt(t);
     const rotY = Math.atan2(tan.x, tan.z);
     const holder = new THREE.Group();
     const rampMesh = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.2, 1.9), rampMat);
-    rampMesh.rotation.x = -0.22; // gidiş yönünde yükselir
+    rampMesh.rotation.x = -0.22;
     rampMesh.position.y = 0.14;
     holder.add(rampMesh);
     holder.position.set(p.x, 0, p.z);
@@ -271,9 +272,26 @@ export function buildTrack(parent, trackType) {
     return { x: p.x, z: p.z, dirX: tan.x, dirZ: tan.z };
   });
 
+  // Kameradan Algılanan Gerçek Dünya Cisimleri (3D Holografik Çarpışma Kutuları)
+  const worldObstacles = (customData && customData.worldObstacles) ? customData.worldObstacles : [];
+  const holoMat = new THREE.MeshBasicMaterial({ color: 0xff2a85, wireframe: true, transparent: true, opacity: 0.75 });
+  const coreMat = new THREE.MeshStandardMaterial({ color: 0xff2a85, emissive: 0xff0055, emissiveIntensity: 0.35, transparent: true, opacity: 0.22 });
+
+  worldObstacles.forEach((obs) => {
+    const r = obs.radius || 1.1;
+    const h = obs.height || 1.3;
+    const group = new THREE.Group();
+    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 8), coreMat);
+    const cage = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.04, r * 1.04, h * 1.02, 8), holoMat);
+    group.add(cyl, cage);
+    group.position.set(obs.x, h / 2, obs.z);
+    trackGroup.add(group);
+  });
+
   parent.add(trackGroup);
   return {
-    trackGroup, trackCurve, trackPoints, checkpoints, powerups, ramps,
+    trackGroup, trackCurve, trackPoints, checkpoints, powerups, ramps, worldObstacles,
+    bounds: (customData && customData.bounds) ? customData.bounds : { x: 18.5, z: 13.5 },
     roadWidth, length: trackCurve.getLength()
   };
 }

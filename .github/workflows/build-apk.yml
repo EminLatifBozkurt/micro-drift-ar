@@ -30,6 +30,17 @@ jobs:
           npm install
           npx cap add android
           npx cap sync android
+          python3 -c '
+          p = "android/app/src/main/AndroidManifest.xml"
+          s = open(p).read()
+          perms = """    <uses-permission android:name="android.permission.CAMERA" />
+              <uses-feature android:name="android.hardware.camera" android:required="false" />
+              <uses-permission android:name="android.permission.VIBRATE" />
+          """
+          if "android.permission.CAMERA" not in s:
+              s = s.replace("<application", perms + "\n    <application", 1)
+              open(p, "w").write(s)
+          '
 
       - name: Build Debug APK
         working-directory: ./web/android

@@ -14,6 +14,15 @@ body {
   color: #f0f6ff;
 }
 
+#ar-camera {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  object-fit: cover;
+  z-index: 0;
+}
+
 #game-canvas {
   position: fixed;
   inset: 0;
@@ -21,6 +30,54 @@ body {
   height: 100vh;
   z-index: 1;
 }
+
+/* Gerçek Dünya Tarama Ekranı (Şeffaf kamera üstü AR vizör) */
+#scan-overlay {
+  background: rgba(4, 8, 18, 0.25);
+  backdrop-filter: none;
+}
+
+.scan-frame {
+  position: relative;
+  width: min(88vw, 560px);
+  height: min(74vh, 320px);
+  border: 2px solid rgba(0, 245, 255, 0.55);
+  border-radius: 16px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 18px;
+  overflow: hidden;
+  box-shadow: 0 0 35px rgba(0, 245, 255, 0.25);
+}
+
+.scan-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, #00f5ff, #ff2a85, transparent);
+  box-shadow: 0 0 14px #00f5ff;
+  animation: scanSweep 2.2s ease-in-out infinite;
+}
+
+@keyframes scanSweep {
+  0%, 100% { top: 8%; }
+  50% { top: 88%; }
+}
+
+.scan-ui {
+  background: rgba(8, 12, 26, 0.82);
+  border: 1px solid rgba(0, 245, 255, 0.45);
+  border-radius: 12px;
+  padding: 14px 18px;
+  text-align: center;
+  backdrop-filter: blur(8px);
+  width: 100%;
+}
+
+.scan-ui h2 { font-size: 1.15rem; margin: 4px 0; letter-spacing: 1px; }
+.scan-ui p { font-size: 0.78rem; color: #c4d4f5; margin-bottom: 12px; line-height: 1.4; }
 
 /* AR (WebXR dom-overlay) aktifken arka plan şeffaf olmalı, yoksa telefon kamerasını örter */
 :xr-overlay { background: transparent !important; }
