@@ -1,0 +1,279 @@
+// Pro 3D Araç Modelleri (Aerodinamik Çok Parçalı) & Neon Yarış Pisti Assetleri
+import { TRACK_DEFS } from './config.js';
+
+function createCheckeredTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 128;
+  const ctx = c.getContext('2d');
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      ctx.fillStyle = (x + y) % 2 === 0 ? '#ffffff' : '#0b0f1e';
+      ctx.fillRect(x * 16, y * 16, 16, 16);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 3);
+  return tex;
+}
+
+export function createCarMesh(parent, bodyHex, rimHex = '#ffffff', carType = 'drift') {
+  const car = new THREE.Group();
+  car.rotation.order = 'YXZ'; // önce yön (yaw), sonra burun (pitch), sonra yatma (roll)
+  const isF1 = carType === 'f1';
+  const isBuggy = carType === 'buggy';
+
+  const paintMat = new THREE.MeshStandardMaterial({
+    color: bodyHex,
+    emissive: bodyHex,
+    emissiveIntensity: 0.22,
+    roughness: 0.18,
+    metalness: 0.82
+  });
+  const darkCarbonMat = new THREE.MeshStandardMaterial({
+    color: 0x101422,
+    roughness: 0.35,
+    metalness: 0.75
+  });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0x050a18,
+    emissive: 0x003355,
+    emissiveIntensity: 0.35,
+    roughness: 0.05,
+    metalness: 0.95
+  });
+  const neonRimMat = new THREE.MeshBasicMaterial({ color: rimHex });
+
+  const bodyW = isF1 ? 0.76 : (isBuggy ? 1.12 : 0.96);
+  const bodyL = isF1 ? 2.2 : (isBuggy ? 1.6 : 1.78);
+  const baseY = isBuggy ? 0.42 : 0.24;
+
+  // Alt Şasi (Carbon)
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 0.94, 0.12, bodyL * 0.96), darkCarbonMat);
+  chassis.position.y = baseY - 0.08;
+  car.add(chassis);
+
+  // Ana Gövde + Eğimli Ön Kaput (Nose)
+  const mainBody = new THREE.Mesh(new THREE.BoxGeometry(bodyW, isBuggy ? 0.34 : 0.22, bodyL * 0.72), paintMat);
+  mainBody.position.set(0, baseY + 0.06, -0.08);
+  car.add(mainBody);
+
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 0.86, 0.16, bodyL * 0.34), paintMat);
+  hood.position.set(0, baseY + 0.01, bodyL * 0.34);
+  hood.rotation.x = 0.18;
+  car.add(hood);
+
+  // Yan Hava Girişleri (Sidepods)
+  [-1, 1].forEach((side) => {
+    const pod = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, bodyL * 0.45), darkCarbonMat);
+    pod.position.set(side * (bodyW * 0.52), baseY + 0.02, -0.05);
+    car.add(pod);
+  });
+
+  // Aerodinamik Kokpit Camı
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 0.66, 0.22, bodyL * 0.38), glassMat);
+  canopy.position.set(0, baseY + (isBuggy ? 0.32 : 0.24), -0.1);
+  car.add(canopy);
+
+  // Arka Spoiler + Destek Ayakları
+  const wingH = baseY + (isBuggy ? 0.4 : 0.32);
+  const wing = new THREE.Mesh(new THREE.BoxGeometry(isF1 ? 1.3 : bodyW + 0.14, 0.05, 0.26), paintMat);
+  wing.position.set(0, wingH, -bodyL * 0.46);
+  wing.rotation.x = -0.15;
+  car.add(wing);
+
+  [-0.28, 0.28].forEach((x) => {
+    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.2, 0.12), darkCarbonMat);
+    strut.position.set(x, wingH - 0.11, -bodyL * 0.45);
+    car.add(strut);
+  });
+
+  if (isF1) {
+    const frontWing = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.05, 0.24), paintMat);
+    frontWing.position.set(0, 0.12, bodyL * 0.52);
+    car.add(frontWing);
+  }
+
+  // LED Far Şeridi & Arka Stop Şeridi
+  const headBar = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 0.78, 0.06, 0.05), new THREE.MeshBasicMaterial({ color: 0xe8fbff }));
+  headBar.position.set(0, baseY + 0.02, bodyL * 0.51);
+  car.add(headBar);
+
+  const tailBar = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 0.84, 0.07, 0.05), new THREE.MeshBasicMaterial({ color: 0xff1144 }));
+  tailBar.position.set(0, baseY + 0.08, -bodyL * 0.47);
+  car.add(tailBar);
+
+  // Çift Işıklı Egzoz Borusu
+  const exhaustGeo = new THREE.CylinderGeometry(0.06, 0.07, 0.18, 10);
+  exhaustGeo.rotateX(Math.PI / 2);
+  const exhaustMat = new THREE.MeshBasicMaterial({ color: 0x00f5ff });
+  [-0.2, 0.2].forEach((x) => {
+    const ex = new THREE.Mesh(exhaustGeo, exhaustMat);
+    ex.position.set(x, baseY - 0.04, -bodyL * 0.5);
+    car.add(ex);
+  });
+
+  // Alt Neon Underglow
+  const underglow = new THREE.Mesh(
+    new THREE.PlaneGeometry(bodyW + 0.35, bodyL + 0.25),
+    new THREE.MeshBasicMaterial({ color: bodyHex, transparent: true, opacity: 0.42, side: THREE.DoubleSide })
+  );
+  underglow.rotation.x = -Math.PI / 2;
+  underglow.position.y = 0.04;
+  car.add(underglow);
+
+  // Detaylı Lastik + Neon Jant Halkalı Tekerlekler
+  const wheelR = isBuggy ? 0.32 : 0.2;
+  const wheelW = isBuggy ? 0.24 : 0.16;
+  const tireGeo = new THREE.CylinderGeometry(wheelR, wheelR, wheelW, 16);
+  tireGeo.rotateZ(Math.PI / 2);
+  const rimGeo = new THREE.TorusGeometry(wheelR * 0.62, 0.032, 8, 16);
+  rimGeo.rotateY(Math.PI / 2);
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x0d0f14, roughness: 0.85 });
+
+  const wx = bodyW * 0.56;
+  const wz = bodyL * 0.34;
+  [[-wx, wheelR, wz], [wx, wheelR, wz], [-wx, wheelR, -wz], [wx, wheelR, -wz]].forEach(([x, y, z]) => {
+    const wGroup = new THREE.Group();
+    wGroup.add(new THREE.Mesh(tireGeo, tireMat));
+    const rim = new THREE.Mesh(rimGeo, neonRimMat);
+    rim.position.x = x > 0 ? wheelW * 0.51 : -wheelW * 0.51;
+    wGroup.add(rim);
+    wGroup.position.set(x, y, z);
+    car.add(wGroup);
+  });
+
+  parent.add(car);
+  return car;
+}
+
+export function buildTrack(parent, trackType) {
+  const trackGroup = new THREE.Group();
+  const rawPts = (TRACK_DEFS[trackType] || TRACK_DEFS.circuit).map(([x, z]) => new THREE.Vector3(x, 0, z));
+  const trackCurve = new THREE.CatmullRomCurve3(rawPts, true);
+  const divisions = 140;
+  const trackPoints = trackCurve.getSpacedPoints(divisions);
+  const roadWidth = 3.7;
+
+  const vertices = [], indices = [], leftEdgePts = [], rightEdgePts = [];
+  for (let i = 0; i <= divisions; i++) {
+    const p = trackPoints[i % divisions];
+    const next = trackPoints[(i + 1) % divisions];
+    const tangent = new THREE.Vector3().subVectors(next, p).normalize();
+    const normal = new THREE.Vector3(-tangent.z, 0, tangent.x);
+
+    const left = p.clone().addScaledVector(normal, roadWidth / 2);
+    const right = p.clone().addScaledVector(normal, -roadWidth / 2);
+
+    vertices.push(left.x, 0.02, left.z, right.x, 0.02, right.z);
+    leftEdgePts.push(new THREE.Vector3(left.x, 0.07, left.z));
+    rightEdgePts.push(new THREE.Vector3(right.x, 0.07, right.z));
+
+    // Her 10 segmentte bir neon bariyer direği
+    if (i % 10 === 0 && i < divisions) {
+      const postGeo = new THREE.CylinderGeometry(0.06, 0.08, 0.55, 8);
+      const postMatL = new THREE.MeshBasicMaterial({ color: 0x00f5ff });
+      const postMatR = new THREE.MeshBasicMaterial({ color: 0xff2a85 });
+      const pl = new THREE.Mesh(postGeo, postMatL);
+      pl.position.set(left.x, 0.28, left.z);
+      const pr = new THREE.Mesh(postGeo, postMatR);
+      pr.position.set(right.x, 0.28, right.z);
+      trackGroup.add(pl, pr);
+    }
+
+    if (i < divisions) {
+      const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+      indices.push(a, b, c, b, d, c);
+    }
+  }
+
+  const roadGeo = new THREE.BufferGeometry();
+  roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  roadGeo.setIndex(indices);
+  roadGeo.computeVertexNormals();
+  trackGroup.add(new THREE.Mesh(roadGeo, new THREE.MeshStandardMaterial({
+    color: 0x151a2e, roughness: 0.65, metalness: 0.3, side: THREE.DoubleSide
+  })));
+
+  trackGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(leftEdgePts), new THREE.LineBasicMaterial({ color: 0x00f5ff })));
+  trackGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(rightEdgePts), new THREE.LineBasicMaterial({ color: 0xff2a85 })));
+
+  // Işıklı Orta Şerit
+  for (let i = 0; i < divisions; i += 4) {
+    const p1 = trackPoints[i], p2 = trackPoints[(i + 2) % divisions];
+    trackGroup.add(new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(p1.x, 0.05, p1.z), new THREE.Vector3(p2.x, 0.05, p2.z)]),
+      new THREE.LineBasicMaterial({ color: 0x7df9ff, opacity: 0.55, transparent: true })
+    ));
+  }
+
+  // Damalı Start / Finish Çizgisi
+  const startP = trackCurve.getPointAt(0);
+  const startTan = trackCurve.getTangentAt(0);
+  const startMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.1, roadWidth),
+    new THREE.MeshBasicMaterial({ map: createCheckeredTexture(), side: THREE.DoubleSide })
+  );
+  startMesh.rotation.x = -Math.PI / 2;
+  startMesh.rotation.z = Math.atan2(startTan.x, startTan.z) - Math.PI / 2;
+  startMesh.position.set(startP.x, 0.045, startP.z);
+  trackGroup.add(startMesh);
+
+  // Holografik Checkpoint Kapıları
+  const checkpoints = [0.0, 0.25, 0.5, 0.75].map((t, idx) => {
+    const p = trackCurve.getPointAt(t);
+    const tan = trackCurve.getTangentAt(t);
+    const group = new THREE.Group();
+    const color = idx === 0 ? 0xffe600 : 0x00f5ff;
+    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x101528, metalness: 0.8, roughness: 0.2 });
+    const glowMat = new THREE.MeshBasicMaterial({ color });
+
+    const left = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.2, 0.28), pillarMat);
+    left.position.set(-2.0, 1.1, 0);
+    const right = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.2, 0.28), pillarMat);
+    right.position.set(2.0, 1.1, 0);
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(4.28, 0.26, 0.28), glowMat);
+    topBar.position.set(0, 2.2, 0);
+
+    group.add(left, right, topBar);
+    group.position.set(p.x, 0, p.z);
+    group.rotation.y = Math.atan2(tan.x, tan.z);
+    trackGroup.add(group);
+    return { x: p.x, z: p.z };
+  });
+
+  // Dönen Power-Up Kristalleri
+  const powerups = [0.18, 0.42, 0.68, 0.9].map((t) => {
+    const p = trackCurve.getPointAt(t);
+    const mesh = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.42, 0),
+      new THREE.MeshStandardMaterial({ color: 0xffe600, emissive: 0xffaa00, emissiveIntensity: 0.7, metalness: 0.6, roughness: 0.1 })
+    );
+    mesh.position.set(p.x, 0.68, p.z);
+    trackGroup.add(mesh);
+    return { mesh, x: p.x, z: p.z, cooldown: 0 };
+  });
+
+  // Neon Zıplama Rampaları — her pistte yolun üzerine, yol yönüne göre yerleşir
+  const rampMat = new THREE.MeshStandardMaterial({ color: 0xff8800, emissive: 0xff4400, emissiveIntensity: 0.6, metalness: 0.5 });
+  const ramps = [0.1, 0.6].map((t) => {
+    const p = trackCurve.getPointAt(t);
+    const tan = trackCurve.getTangentAt(t);
+    const rotY = Math.atan2(tan.x, tan.z);
+    const holder = new THREE.Group();
+    const rampMesh = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.2, 1.9), rampMat);
+    rampMesh.rotation.x = -0.22; // gidiş yönünde yükselir
+    rampMesh.position.y = 0.14;
+    holder.add(rampMesh);
+    holder.position.set(p.x, 0, p.z);
+    holder.rotation.y = rotY;
+    trackGroup.add(holder);
+    return { x: p.x, z: p.z, dirX: tan.x, dirZ: tan.z };
+  });
+
+  parent.add(trackGroup);
+  return {
+    trackGroup, trackCurve, trackPoints, checkpoints, powerups, ramps,
+    roadWidth, length: trackCurve.getLength()
+  };
+}

@@ -14,15 +14,22 @@ body {
   color: #f0f6ff;
 }
 
-#ar-camera, #game-canvas {
+#game-canvas {
   position: fixed;
   inset: 0;
   width: 100vw;
   height: 100vh;
+  z-index: 1;
 }
 
-#ar-camera { object-fit: cover; z-index: 0; display: none; }
-#game-canvas { z-index: 1; }
+/* AR (WebXR dom-overlay) aktifken arka plan şeffaf olmalı, yoksa telefon kamerasını örter */
+:xr-overlay { background: transparent !important; }
+body.xr-active { background: transparent !important; }
+body.xr-active #hud::before { display: none; }
+body.xr-active #btn-cam-toggle,
+body.xr-active #minimap { display: none; }
+body:not(.xr-active) #btn-replace { display: none; }
+body.xr-active #btn-ar-toggle { background: linear-gradient(135deg, #39ff14, #00a86b); }
 
 .hidden { display: none !important; }
 
@@ -376,7 +383,8 @@ h1 span {
 }
 
 .ctrl-btn.mini { width: 54px; height: 54px; font-size: 1.2rem; }
-.ctrl-btn:active { transform: scale(0.9); box-shadow: 0 0 20px rgba(0, 245, 255, 0.8); }
+.ctrl-btn:active,
+.ctrl-btn.pressed { transform: scale(0.9); box-shadow: 0 0 20px rgba(0, 245, 255, 0.8); filter: brightness(1.25); }
 .ctrl-btn.gas { background: linear-gradient(135deg, rgba(0, 220, 130, 0.72), rgba(0, 140, 80, 0.78)); border-color: #39ff14; }
 .ctrl-btn.drift { background: linear-gradient(135deg, rgba(255, 195, 0, 0.72), rgba(220, 110, 0, 0.78)); border-color: #ffe600; font-size: 0.82rem; }
 .ctrl-btn.fire { background: linear-gradient(135deg, rgba(255, 42, 133, 0.82), rgba(200, 0, 70, 0.85)); border-color: #ff2a85; }

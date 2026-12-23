@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: micro-drift-ar-server
+    runtime: node
+    rootDir: web
+    buildCommand: ""
+    startCommand: node server.js
+    plan: free
+    autoDeploy: true
