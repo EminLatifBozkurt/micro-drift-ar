@@ -11,6 +11,33 @@ const audio = new AudioManager();
 const ui = new UIManager();
 const profile = loadProfile();
 
+// --- Jiroskop & Masaüstü AR Perspektif Kilidi ---
+// Masayı taradığın andaki telefon eğimini (beta/gamma) ve yönünü (alpha) yakalar,
+// telefonu hareket ettirdikçe 3D kamerayı masanın perspektifine göre gerçek zamanlı senkronize eder.
+const gyro = { active: false, alpha: 0, beta: 45, gamma: 0, baseAlpha: 0, baseBeta: 45 };
+
+function initGyroscope() {
+  const onOrient = (e) => {
+    if (e.alpha === null || e.beta === null) return;
+    gyro.active = true;
+    gyro.alpha = e.alpha;
+    gyro.beta = e.beta;
+    gyro.gamma = e.gamma || 0;
+  };
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+    DeviceOrientationEvent.requestPermission().then((res) => {
+      if (res === 'granted') window.addEventListener('deviceorientation', onOrient);
+    }).catch(() => {});
+  } else {
+    window.addEventListener('deviceorientation', onOrient);
+  }
+}
+
+function lockTablePerspective() {
+  gyro.baseAlpha = gyro.alpha;
+  gyro.baseBeta = gyro.beta;
+}
+
 // --- Arka Kamerayı Otomatik Başlat (Gerçek Dünya Arka Planı) ---
 const videoEl = document.getElementById('ar-camera');
 const scanOverlay = document.getElementById('scan-overlay');
@@ -94,7 +121,7 @@ let mySlot = 0;
 let isPlaying = false;
 let raceCanMove = false;
 let raceStartTime = 0;
-// 0: KOKPİT (1. Şahıs - Varsayılan!), 1: TAKİP (3. Şahıs), 2: KUŞ BAKIŞI
+// 0: DIŞTAN (Masaüstü AR Perspektif - Varsayılan!), 1: İÇTEN (Kokpit 1. Şahıs), 2: TAKİP (Arkadan)
 let camMode = 0;
 let camShake = 0;
 let wheelAngle = 0;
@@ -498,6 +525,8 @@ function openScanFlow(roomLabel, withBot) {
 
 function confirmScanAndStart() {
   scanOverlay.classList.add('hidden');
+  initGyroscope();
+  lockTablePerspective();
   const scanned = scanCameraAndGenerateTrack(videoEl);
   switchTrack('scanned', scanned);
   arenaRoot.visible = true;
@@ -507,8 +536,8 @@ function confirmScanAndStart() {
   const info = pendingRoom || { roomLabel: 'SOLO + BOT', withBot: true };
   startGame(info.roomLabel, info.withBot);
   ui.showTagCard(
-    '📷 ORTAM TARANDI!',
-    `${scanned.worldObstacles.length} gerçek cisim algılandı, özel uzun parkur kuruldu!`,
+    '📷 MASA KİLİTLENDİ!',
+    `${scanned.worldObstacles.length} cisim algılandı! Üstten 👁️ İÇ / DIŞ değiştirebilirsin.`,
     2600
   );
 }
@@ -543,10 +572,10 @@ document.getElementById('btn-solo').onclick = () => launchMode('solo');
 document.getElementById('btn-rematch').onclick = resetRace;
 document.getElementById('btn-back-lobby').onclick = backToLobby;
 
-const CAM_LABELS = ['🏎️ KOKPİT (1. ŞAHIS)', '🎥 TAKİP KAMERASI', '🛸 KUŞ BAKIŞI'];
+const CAM_LABELS = ['🛸 DIŞTAN (MASAÜSTÜ AR)', '🏎️ İÇTEN (KOKPİT)', '🎥 TAKİP (ARKADAN)'];
 document.getElementById('btn-cam-toggle').onclick = () => {
   camMode = (camMode + 1) % 3;
-  ui.showTagCard(CAM_LABELS[camMode], 'Kamera açısı değişti', 1000);
+  ui.showTagCard(CAM_LABELS[camMode], 'Kamera açısı değişti', 1100);
 };
 document.getElementById('btn-ar-toggle').onclick = () => arWorld.toggle(document.body);
 document.getElementById('btn-replace').onclick = () => arWorld.resetPlacement();
@@ -941,7 +970,7 @@ function updateEffects(dt) {
 }
 
 function updateCamera(dt) {
-  const showCockpit = isPlaying && camMode === 0 && !renderer.xr.isPresenting;
+  const showCockpit = isPlaying && camMode === 1 && !renderer.xr.isPresenting;
   if (cockpitRig) {
     cockpitRig.group.visible = showCockpit;
     const steerTarget = ((input.left ? 1 : 0) - (input.right ? 1 : 0)) * 0.95;
@@ -950,14 +979,38 @@ function updateCamera(dt) {
   }
   if (myCarMesh) myCarMesh.visible = !showCockpit;
 
-  if (renderer.xr.isPresenting) return; // 6DoF AR'da kamerayı telefonun sensörü yönetir
+  if (renderer.xr.isPresenting) return; // 6DoF WebXR aktifken kamerayı ARCore yönetir
 
   if (isPlaying && myCarMesh) {
     const fx = Math.sin(carState.rot);
     const fz = Math.cos(carState.rot);
 
     if (camMode === 0) {
-      // 1. ŞAHIS KOKPİT: Sürücü koltuğundan sürüş
+      // DIŞTAN — MASAÜSTÜ AR PERSPEKTİF:
+      // Telefonun jiroskop yönüne & eğimine göre parkur gerçek masanın perspektifinde durur!
+      let yawDelta = 0;
+      let pitchDeg = 42;
+      if (gyro.active) {
+        let diffA = gyro.alpha - gyro.baseAlpha;
+        if (diffA > 180) diffA -= 360;
+        if (diffA < -180) diffA += 360;
+        yawDelta = THREE.MathUtils.degToRad(THREE.MathUtils.clamp(diffA, -70, 70));
+        pitchDeg = THREE.MathUtils.clamp(Math.abs(gyro.beta), 22, 72);
+      }
+      const pitchRad = THREE.MathUtils.degToRad(pitchDeg);
+      const dist = 22;
+      const camX = Math.sin(yawDelta) * Math.cos(pitchRad) * dist;
+      const camY = Math.sin(pitchRad) * dist;
+      const camZ = Math.cos(yawDelta) * Math.cos(pitchRad) * dist;
+      camera.position.lerp(new THREE.Vector3(camX, camY, camZ), smooth(0.82, dt));
+      if (camShake > 0) {
+        camera.position.x += (Math.random() - 0.5) * camShake;
+        camera.position.y += (Math.random() - 0.5) * camShake;
+        camShake = Math.max(0, camShake - dt * 1.8);
+      }
+      camera.lookAt(0, 0, 0);
+    } else if (camMode === 1) {
+      // İÇTEN — 1. ŞAHIS KOKPİT: Sürücü koltuğundan sürüş
       camera.position.set(carState.x + fx * 0.15, carState.y + 0.72, carState.z + fz * 0.15);
       if (camShake > 0) {
         camera.position.x += (Math.random() - 0.5) * camShake * 0.4;
@@ -966,8 +1019,8 @@ function updateCamera(dt) {
       }
       camera.lookAt(carState.x + fx * 10, carState.y + 0.58 - carState.pitch * 3, carState.z + fz * 10);
       camera.rotation.z += carState.roll * 0.35;
-    } else if (camMode === 1) {
-      // 3. ŞAHIS TAKİP
+    } else {
+      // TAKİP — 3. ŞAHIS ARKADAN
       const desired = new THREE.Vector3(carState.x - fx * 5.2, carState.y + 3.2, carState.z - fz * 5.2);
       camera.position.lerp(desired, smooth(0.88, dt));
       if (camShake > 0) {
@@ -976,10 +1029,6 @@ function updateCamera(dt) {
         camShake = Math.max(0, camShake - dt * 1.8);
       }
       camera.lookAt(carState.x + fx * 2, carState.y + 0.4, carState.z + fz * 2);
-    } else {
-      // KUŞ BAKIŞI
-      camera.position.lerp(new THREE.Vector3(0, 19, 17), smooth(0.9, dt));
-      camera.lookAt(0, 0, 0);
     }
   } else if (showcaseCar) {
     showcaseCar.rotation.y += 0.65 * dt;

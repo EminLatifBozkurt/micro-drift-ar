@@ -360,6 +360,13 @@ h1 span {
 }
 
 .ar-pill.cam { background: linear-gradient(135deg, #00c6ff, #0066ff); }
+.ar-pill.cam-main {
+  background: linear-gradient(135deg, #39ff14, #00a86b);
+  color: #04120a;
+  font-size: 0.8rem;
+  padding: 7px 13px;
+  box-shadow: 0 0 14px rgba(57, 255, 20, 0.5);
+}
 
 #minimap {
   position: absolute;

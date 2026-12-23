@@ -241,23 +241,23 @@ export function buildTrack(parent, trackType, customData = null) {
     }
   }
 
-  const roadGeo = new THREE.BufferGeometry();
-  roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
-  roadGeo.setIndex(indices);
-  roadGeo.computeVertexNormals();
-  trackGroup.add(new THREE.Mesh(roadGeo, new THREE.MeshStandardMaterial({
-    color: 0x151a2e, roughness: 0.65, metalness: 0.3, side: THREE.DoubleSide
-  })));
+  // Kalın siyah asfalt yol YOK! Gerçek masanın kendisi yol yüzeyi olur.
+  // Sadece masanın üstünde şeffaf neon AR yön şeritleri ve ince kenar ışıkları çizilir.
+  trackGroup.add(new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(leftEdgePts),
+    new THREE.LineBasicMaterial({ color: 0x00f5ff, transparent: true, opacity: 0.7 })
+  ));
+  trackGroup.add(new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(rightEdgePts),
+    new THREE.LineBasicMaterial({ color: 0xff2a85, transparent: true, opacity: 0.7 })
+  ));
 
-  trackGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(leftEdgePts), new THREE.LineBasicMaterial({ color: 0x00f5ff })));
-  trackGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(rightEdgePts), new THREE.LineBasicMaterial({ color: 0xff2a85 })));
-
-  // Işıklı Orta Şerit
+  // Kesikli şeffaf AR yön çizgisi
   for (let i = 0; i < divisions; i += 4) {
     const p1 = trackPoints[i], p2 = trackPoints[(i + 2) % divisions];
     trackGroup.add(new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(p1.x, 0.05, p1.z), new THREE.Vector3(p2.x, 0.05, p2.z)]),
-      new THREE.LineBasicMaterial({ color: 0x7df9ff, opacity: 0.55, transparent: true })
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(p1.x, 0.04, p1.z), new THREE.Vector3(p2.x, 0.04, p2.z)]),
+      new THREE.LineBasicMaterial({ color: 0x7df9ff, opacity: 0.4, transparent: true })
     ));
   }
 

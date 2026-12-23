@@ -115,15 +115,15 @@
     </div>
   </div>
 
-  <!-- Oyun İçi Sci-Fi Taktik HUD -->
+  <!-- Oyun İçi Sci-Fi Taktik HUD (Sade, taşmayan düzen) -->
   <div id="hud" class="hidden">
     <div class="hud-top">
+      <button id="btn-cam-toggle" class="ar-pill cam-main">👁️ İÇ / DIŞ</button>
+      <button id="btn-rescan" class="ar-pill">🔄 MASA TARA</button>
       <div class="hud-chip">ODA <strong id="hud-room">SOLO</strong></div>
       <div class="hud-chip">PING <strong id="hud-ping">--</strong></div>
       <div class="hud-chip">SIRA <strong id="hud-rank">1/1</strong></div>
       <div class="hud-chip">TUR <strong id="hud-lap">1/3</strong></div>
-      <div class="hud-chip">DRIFT <strong id="hud-drift-score">0</strong></div>
-      <div class="hud-chip">SÜRE <strong id="hud-timer">00:00.0</strong></div>
       <div class="hud-chip">HIZ <strong id="hud-speed">0</strong></div>
       <div class="hud-chip">ROKET <strong id="hud-ammo">3</strong></div>
       <div class="hud-chip nitro-chip">
@@ -131,10 +131,10 @@
         <div class="nitro-bar-bg"><div id="nitro-fill" class="nitro-fill"></div></div>
       </div>
       <button id="btn-mute" class="ar-pill cam">🔊</button>
-      <button id="btn-rescan" class="ar-pill cam">🔄 YENİ PİST TARA</button>
-      <button id="btn-cam-toggle" class="ar-pill cam">🎥 KAMERA</button>
       <button id="btn-replace" class="ar-pill cam">📍 TAŞI</button>
-      <button id="btn-ar-toggle" class="ar-pill">📷 6DoF AR</button>
+      <button id="btn-ar-toggle" class="ar-pill cam">📷 6DoF</button>
+      <span id="hud-drift-score" class="hidden">0</span>
+      <span id="hud-timer" class="hidden">00:00.0</span>
     </div>
 
     <!-- Canlı Mini Harita (Radar) -->
