@@ -203,61 +203,91 @@ export function createCockpitRig(bodyHex = '#00f5ff') {
 export function buildTrack(parent, trackType, customData = null) {
   const trackGroup = new THREE.Group();
   const sourcePts = (customData && customData.waypoints) ? customData.waypoints : (TRACK_DEFS[trackType] || TRACK_DEFS.circuit);
-  const rawPts = sourcePts.map(([x, z]) => new THREE.Vector3(x, 0, z));
+  const rawPts = sourcePts.map((pt) => pt.length === 3 ? new THREE.Vector3(pt[0], pt[1], pt[2]) : new THREE.Vector3(pt[0], 0, pt[1]));
   const trackCurve = new THREE.CatmullRomCurve3(rawPts, true);
   const divisions = 180;
   const trackPoints = trackCurve.getSpacedPoints(divisions);
   const roadWidth = 3.8;
 
-  const vertices = [], indices = [], leftEdgePts = [], rightEdgePts = [];
+  const elevVerts = [];
+  const elevIndices = [];
+  const leftEdgePts = [];
+  const rightEdgePts = [];
+  const pillarMat = new THREE.MeshStandardMaterial({ color: 0x101830, emissive: 0x0055aa, emissiveIntensity: 0.4, metalness: 0.8 });
+
   for (let i = 0; i <= divisions; i++) {
     const p = trackPoints[i % divisions];
     const next = trackPoints[(i + 1) % divisions];
-    const tangent = new THREE.Vector3().subVectors(next, p).normalize();
-    const normal = new THREE.Vector3(-tangent.z, 0, tangent.x);
+    const flatTan = new THREE.Vector3(next.x - p.x, 0, next.z - p.z).normalize();
+    const normal = new THREE.Vector3(-flatTan.z, 0, flatTan.x);
 
     const left = p.clone().addScaledVector(normal, roadWidth / 2);
     const right = p.clone().addScaledVector(normal, -roadWidth / 2);
 
-    vertices.push(left.x, 0.02, left.z, right.x, 0.02, right.z);
-    leftEdgePts.push(new THREE.Vector3(left.x, 0.07, left.z));
-    rightEdgePts.push(new THREE.Vector3(right.x, 0.07, right.z));
+    leftEdgePts.push(new THREE.Vector3(left.x, p.y + 0.07, left.z));
+    rightEdgePts.push(new THREE.Vector3(right.x, p.y + 0.07, right.z));
 
-    // Her 10 segmentte bir neon bariyer direği
-    if (i % 10 === 0 && i < divisions) {
-      const postGeo = new THREE.CylinderGeometry(0.06, 0.08, 0.55, 8);
-      const postMatL = new THREE.MeshBasicMaterial({ color: 0x00f5ff });
-      const postMatR = new THREE.MeshBasicMaterial({ color: 0xff2a85 });
-      const pl = new THREE.Mesh(postGeo, postMatL);
-      pl.position.set(left.x, 0.28, left.z);
-      const pr = new THREE.Mesh(postGeo, postMatR);
-      pr.position.set(right.x, 0.28, right.z);
-      trackGroup.add(pl, pr);
+    // Sadece YÜKSELEN RAMPA ve 2. KAT KÖPRÜ kısımlarında yarı saydam neon köprü tabanı + ayak çiz!
+    // Zemin kısımları tamamen şeffaf kalır (gerçek masa/oda zemini görünür).
+    if (i < divisions && (p.y > 0.15 || next.y > 0.15)) {
+      const nextNext = trackPoints[(i + 2) % divisions];
+      const nTan = new THREE.Vector3(nextNext.x - next.x, 0, nextNext.z - next.z).normalize();
+      const nNorm = new THREE.Vector3(-nTan.z, 0, nTan.x);
+      const nLeft = next.clone().addScaledVector(nNorm, roadWidth / 2);
+      const nRight = next.clone().addScaledVector(nNorm, -roadWidth / 2);
+
+      const baseIdx = elevVerts.length / 3;
+      elevVerts.push(
+        left.x, p.y, left.z,
+        right.x, p.y, right.z,
+        nLeft.x, next.y, nLeft.z,
+        nRight.x, next.y, nRight.z
+      );
+      elevIndices.push(baseIdx, baseIdx + 1, baseIdx + 2, baseIdx + 1, baseIdx + 3, baseIdx + 2);
+
+      if (i % 12 === 0 && p.y > 0.5) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, p.y, 8), pillarMat);
+        leg.position.set(p.x, p.y / 2, p.z);
+        trackGroup.add(leg);
+      }
     }
 
-    if (i < divisions) {
-      const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
-      indices.push(a, b, c, b, d, c);
+    if (i % 10 === 0 && i < divisions) {
+      const postGeo = new THREE.CylinderGeometry(0.06, 0.08, 0.55, 8);
+      const pl = new THREE.Mesh(postGeo, new THREE.MeshBasicMaterial({ color: 0x00f5ff }));
+      pl.position.set(left.x, p.y + 0.28, left.z);
+      const pr = new THREE.Mesh(postGeo, new THREE.MeshBasicMaterial({ color: 0xff2a85 }));
+      pr.position.set(right.x, p.y + 0.28, right.z);
+      trackGroup.add(pl, pr);
     }
   }
 
-  // Kalın siyah asfalt yol YOK! Gerçek masanın kendisi yol yüzeyi olur.
-  // Sadece masanın üstünde şeffaf neon AR yön şeritleri ve ince kenar ışıkları çizilir.
+  if (elevVerts.length > 0) {
+    const bridgeGeo = new THREE.BufferGeometry();
+    bridgeGeo.setAttribute('position', new THREE.Float32BufferAttribute(elevVerts, 3));
+    bridgeGeo.setIndex(elevIndices);
+    bridgeGeo.computeVertexNormals();
+    trackGroup.add(new THREE.Mesh(bridgeGeo, new THREE.MeshStandardMaterial({
+      color: 0x0b2244, emissive: 0x004488, emissiveIntensity: 0.45,
+      transparent: true, opacity: 0.68, side: THREE.DoubleSide
+    })));
+  }
+
+  // Zemin tamamen şeffaf (gerçek masa/oda) — kenarlarda neon AR yön çizgileri
   trackGroup.add(new THREE.Line(
     new THREE.BufferGeometry().setFromPoints(leftEdgePts),
-    new THREE.LineBasicMaterial({ color: 0x00f5ff, transparent: true, opacity: 0.7 })
+    new THREE.LineBasicMaterial({ color: 0x00f5ff, transparent: true, opacity: 0.78 })
   ));
   trackGroup.add(new THREE.Line(
     new THREE.BufferGeometry().setFromPoints(rightEdgePts),
-    new THREE.LineBasicMaterial({ color: 0xff2a85, transparent: true, opacity: 0.7 })
+    new THREE.LineBasicMaterial({ color: 0xff2a85, transparent: true, opacity: 0.78 })
   ));
 
-  // Kesikli şeffaf AR yön çizgisi
   for (let i = 0; i < divisions; i += 4) {
     const p1 = trackPoints[i], p2 = trackPoints[(i + 2) % divisions];
     trackGroup.add(new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(p1.x, 0.04, p1.z), new THREE.Vector3(p2.x, 0.04, p2.z)]),
-      new THREE.LineBasicMaterial({ color: 0x7df9ff, opacity: 0.4, transparent: true })
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(p1.x, p1.y + 0.04, p1.z), new THREE.Vector3(p2.x, p2.y + 0.04, p2.z)]),
+      new THREE.LineBasicMaterial({ color: 0x7df9ff, opacity: 0.45, transparent: true })
     ));
   }
 
@@ -290,25 +320,25 @@ export function buildTrack(parent, trackType, customData = null) {
     topBar.position.set(0, 2.2, 0);
 
     group.add(left, right, topBar);
-    group.position.set(p.x, 0, p.z);
+    group.position.set(p.x, p.y, p.z);
     group.rotation.y = Math.atan2(tan.x, tan.z);
     trackGroup.add(group);
-    return { x: p.x, z: p.z };
+    return { x: p.x, y: p.y, z: p.z };
   });
 
-  // Dönen Power-Up Kristalleri (Uzun pistte 6 adet)
+  // Dönen Power-Up Kristalleri (Uzun pistte 6 adet — 3D yüksekliğe göre)
   const powerups = [0.12, 0.28, 0.45, 0.62, 0.78, 0.92].map((t) => {
     const p = trackCurve.getPointAt(t);
     const mesh = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.42, 0),
       new THREE.MeshStandardMaterial({ color: 0xffe600, emissive: 0xffaa00, emissiveIntensity: 0.7, metalness: 0.6, roughness: 0.1 })
     );
-    mesh.position.set(p.x, 0.68, p.z);
+    mesh.position.set(p.x, p.y + 0.68, p.z);
     trackGroup.add(mesh);
-    return { mesh, x: p.x, z: p.z, cooldown: 0 };
+    return { mesh, x: p.x, y: p.y, z: p.z, cooldown: 0 };
   });
 
-  // Neon Zıplama Rampaları — 3 adet, yol yönüne göre yerleşir
+  // Neon Zıplama Rampaları — 3 adet, 3D yüksekliğe göre yerleşir
   const rampMat = new THREE.MeshStandardMaterial({ color: 0xff8800, emissive: 0xff4400, emissiveIntensity: 0.6, metalness: 0.5 });
   const ramps = [0.16, 0.5, 0.82].map((t) => {
     const p = trackCurve.getPointAt(t);
@@ -319,10 +349,10 @@ export function buildTrack(parent, trackType, customData = null) {
     rampMesh.rotation.x = -0.22;
     rampMesh.position.y = 0.14;
     holder.add(rampMesh);
-    holder.position.set(p.x, 0, p.z);
+    holder.position.set(p.x, p.y, p.z);
     holder.rotation.y = rotY;
     trackGroup.add(holder);
-    return { x: p.x, z: p.z, dirX: tan.x, dirZ: tan.z };
+    return { x: p.x, y: p.y, z: p.z, dirX: tan.x, dirZ: tan.z };
   });
 
   // Kameradan Algılanan Gerçek Dünya Cisimleri (3D Holografik Çarpışma Kutuları)

@@ -211,7 +211,7 @@ function startPose(slot) {
 
 function nearestOnTrack(x, z) {
   const pts = track.trackPoints;
-  const n = pts.length - 1; // son nokta = ilk nokta
+  const n = pts.length - 1;
   let best = 0;
   let bestD = Infinity;
   for (let i = 0; i < n; i++) {
@@ -220,7 +220,9 @@ function nearestOnTrack(x, z) {
     const d = dx * dx + dz * dz;
     if (d < bestD) { bestD = d; best = i; }
   }
-  return { frac: best / n, dist: Math.sqrt(bestD) };
+  const dist = Math.sqrt(bestD);
+  const onRoad = dist <= track.roadWidth / 2 + 0.45;
+  return { frac: best / n, dist, groundY: onRoad ? pts[best].y : 0 };
 }
 
 function spawnParticles(x, y, z, colorHex, count = 6, speed = 3.5) {
@@ -535,10 +537,11 @@ function confirmScanAndStart() {
 
   const info = pendingRoom || { roomLabel: 'SOLO + BOT', withBot: true };
   startGame(info.roomLabel, info.withBot);
+  const modeTitle = scanned.sceneMode === 'room' ? '🏠 KOMPLE ODA — 2 KATLI PİST!' : '🪑 MASAÜSTÜ PİSTİ!';
   ui.showTagCard(
-    '📷 MASA KİLİTLENDİ!',
-    `${scanned.worldObstacles.length} cisim algılandı! Üstten 👁️ İÇ / DIŞ değiştirebilirsin.`,
-    2600
+    modeTitle,
+    `${scanned.worldObstacles.length} cisim algılandı! Rampalardan üst kata çık!`,
+    2800
   );
 }
 
@@ -645,8 +648,9 @@ function updatePlayerPhysics(dt, usingNitro) {
   let vL = carState.vx * fz - carState.vz * fx;
 
   const near = nearestOnTrack(carState.x, carState.z);
+  const floorY = near.groundY;
   carState.offTrack = near.dist > track.roadWidth / 2 + 0.2;
-  const grounded = carState.y <= 0.02;
+  const grounded = carState.y <= floorY + 0.18;
   const steer = (input.left ? 1 : 0) - (input.right ? 1 : 0);
   const speedFactor = Math.min(1, Math.abs(vF) / 2.2);
 
@@ -714,7 +718,7 @@ function updatePlayerPhysics(dt, usingNitro) {
   // Rampalar: sadece rampa yönünde gelirken zıplatır
   if (grounded) {
     for (const r of track.ramps) {
-      const close = Math.hypot(carState.x - r.x, carState.z - r.z) < 1.1;
+      const close = Math.hypot(carState.x - r.x, carState.z - r.z) < 1.25;
       const aligned = nfx * r.dirX + nfz * r.dirZ > 0.5;
       if (close && aligned && vF > 3) {
         carState.vy = stats.jump;
@@ -725,11 +729,12 @@ function updatePlayerPhysics(dt, usingNitro) {
     }
   }
 
+  // 3D Yükseklik & Rampadan 2. Kata Tırmanma Fiziği
   carState.vy -= 15 * dt;
   carState.y += carState.vy * dt;
-  if (carState.y < 0) {
-    if (carState.vy < -4) { camShake = 0.25; ui.vibrate(15); }
-    carState.y = 0;
+  if (carState.y < floorY) {
+    if (carState.vy < -4.5) { camShake = 0.25; ui.vibrate(15); }
+    carState.y = floorY;
     carState.vy = 0;
   }
 
@@ -834,7 +839,7 @@ function updateBot(dt) {
   const p = track.trackCurve.getPointAt(t);
   const tan = track.trackCurve.getTangentAt(t);
   botCar.lane = 0.8 * Math.sin(botCar.dist * 0.15);
-  botCar.mesh.position.set(p.x - tan.z * botCar.lane, 0, p.z + tan.x * botCar.lane);
+  botCar.mesh.position.set(p.x - tan.z * botCar.lane, p.y, p.z + tan.x * botCar.lane);
   botCar.mesh.rotation.y = Math.atan2(tan.x, tan.z);
 
   // Önündeki oyuncuya ara sıra roket atar
