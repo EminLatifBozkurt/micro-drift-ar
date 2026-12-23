@@ -147,6 +147,59 @@ export function createCarMesh(parent, bodyHex, rimHex = '#ffffff', carType = 'dr
   return car;
 }
 
+// 1. Şahıs (Aracın İçi) 3D Kokpit + Dönen Direksiyon + Ön Cam Çerçevesi
+export function createCockpitRig(bodyHex = '#00f5ff') {
+  const group = new THREE.Group();
+  const dashMat = new THREE.MeshStandardMaterial({ color: 0x0d1222, roughness: 0.35, metalness: 0.75 });
+  const accentMat = new THREE.MeshBasicMaterial({ color: bodyHex });
+
+  // Ön Konsol (Dashboard)
+  const dash = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.24, 0.45), dashMat);
+  dash.position.set(0, -0.34, -0.78);
+  dash.rotation.x = 0.14;
+  group.add(dash);
+
+  // Konsol Üstü Neon Şerit (Hız/Nitro göstergesi hissi)
+  const ledStrip = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.02, 0.03), accentMat);
+  ledStrip.position.set(0, -0.21, -0.72);
+  group.add(ledStrip);
+
+  // Ön Kaput Ucu (Aracın rengini içeriden de görürsün)
+  const hood = new THREE.Mesh(
+    new THREE.BoxGeometry(0.95, 0.06, 0.65),
+    new THREE.MeshStandardMaterial({ color: bodyHex, emissive: bodyHex, emissiveIntensity: 0.2, roughness: 0.2, metalness: 0.8 })
+  );
+  hood.position.set(0, -0.38, -1.32);
+  hood.rotation.x = 0.08;
+  group.add(hood);
+
+  // Sol & Sağ Ön Cam Direkleri (A-Pillars)
+  [-0.66, 0.66].forEach((x) => {
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.75, 0.06), dashMat);
+    pillar.position.set(x, 0.08, -0.76);
+    pillar.rotation.z = x < 0 ? -0.18 : 0.18;
+    group.add(pillar);
+  });
+
+  // Dönen 3D Yarış Direksiyonu
+  const wheel = new THREE.Group();
+  wheel.position.set(0, -0.26, -0.52);
+  wheel.rotation.x = -0.22;
+
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.02, 10, 24), dashMat);
+  const topMarker = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.028, 0.03), accentMat);
+  topMarker.position.set(0, 0.145, 0);
+  const spokeH = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.03, 0.02), dashMat);
+  const spokeV = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.14, 0.02), dashMat);
+  spokeV.position.set(0, -0.07, 0);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.03, 12).rotateX(Math.PI / 2), accentMat);
+
+  wheel.add(rim, topMarker, spokeH, spokeV, hub);
+  group.add(wheel);
+
+  return { group, wheel, ledStrip };
+}
+
 export function buildTrack(parent, trackType, customData = null) {
   const trackGroup = new THREE.Group();
   const sourcePts = (customData && customData.waypoints) ? customData.waypoints : (TRACK_DEFS[trackType] || TRACK_DEFS.circuit);

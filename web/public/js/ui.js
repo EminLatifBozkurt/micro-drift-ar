@@ -77,30 +77,48 @@ export class UIManager {
     this.el.finish.classList.remove('hidden');
   }
 
-  drawMinimap(trackPoints, myPos, remoteCars, botCar) {
+  drawMinimap(trackPoints, myPos, remoteCars, botCar, worldObstacles = []) {
     const ctx = this.mmCtx;
-    ctx.clearRect(0, 0, 120, 100);
-    ctx.strokeStyle = 'rgba(0, 245, 255, 0.55)';
+    const w = this.el.minimap.width;
+    const h = this.el.minimap.height;
+    ctx.clearRect(0, 0, w, h);
+
+    // Pist boyutuna göre otomatik ölçekleme (uzun taranmış pistler asla taşmaz)
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const p of trackPoints) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.z < minZ) minZ = p.z;
+      if (p.z > maxZ) maxZ = p.z;
+    }
+    const pad = 10;
+    const scale = Math.min((w - pad * 2) / Math.max(1, maxX - minX), (h - pad * 2) / Math.max(1, maxZ - minZ));
+    const cx = (minX + maxX) / 2;
+    const cz = (minZ + maxZ) / 2;
+    const toX = (x) => w / 2 + (x - cx) * scale;
+    const toY = (z) => h / 2 + (z - cz) * scale;
+
+    ctx.strokeStyle = 'rgba(0, 245, 255, 0.6)';
     ctx.lineWidth = 3;
     ctx.beginPath();
     trackPoints.forEach((p, idx) => {
-      const mx = 60 + p.x * 4.6;
-      const my = 50 + p.z * 4.6;
-      if (idx === 0) ctx.moveTo(mx, my);
-      else ctx.lineTo(mx, my);
+      if (idx === 0) ctx.moveTo(toX(p.x), toY(p.z));
+      else ctx.lineTo(toX(p.x), toY(p.z));
     });
     ctx.closePath();
     ctx.stroke();
 
-    const dot = (x, z, color, r = 3.5) => {
+    const dot = (x, z, color, r = 3.2) => {
       ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.arc(60 + x * 4.6, 50 + z * 4.6, r, 0, Math.PI * 2);
+      ctx.arc(toX(x), toY(z), r, 0, Math.PI * 2);
       ctx.fill();
     };
 
-    for (const rc of remoteCars.values()) dot(rc.mesh.position.x, rc.mesh.position.z, '#ff2a85', 3);
-    if (botCar) dot(botCar.mesh.position.x, botCar.mesh.position.z, '#ffe600', 3);
+    // Algılanan gerçek cisimleri radarda göster
+    for (const obs of worldObstacles) dot(obs.x, obs.z, 'rgba(255, 42, 133, 0.55)', 2.4);
+    for (const rc of remoteCars.values()) dot(rc.mesh.position.x, rc.mesh.position.z, '#ff2a85', 3.2);
+    if (botCar) dot(botCar.mesh.position.x, botCar.mesh.position.z, '#ffe600', 3.2);
     if (myPos) dot(myPos.x, myPos.z, '#39ff14', 4);
   }
 }

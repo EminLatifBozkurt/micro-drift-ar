@@ -1,7 +1,7 @@
 // Micro-Drift AR — Mobil 6DoF AR yarış oyunu, ana orkestratör
 import { CAR_CLASSES, TOTAL_LAPS, loadProfile, saveProfile } from './config.js';
 import { AudioManager } from './audio.js';
-import { createCarMesh, buildTrack } from './models.js';
+import { createCarMesh, createCockpitRig, buildTrack } from './models.js';
 import { NetworkClient } from './network.js';
 import { UIManager } from './ui.js';
 import { ARWorldManager } from './ar-xr.js';
@@ -51,7 +51,8 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.2;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.05, 140);
+const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.05, 140);
+scene.add(camera); // Kokpit kameraya bağlı olacağı için kamerayı sahneye ekliyoruz
 scene.add(new THREE.HemisphereLight(0xaad8ff, 0x161b33, 0.95));
 const keyLight = new THREE.DirectionalLight(0x00f5ff, 1.5);
 keyLight.position.set(10, 22, 12);
@@ -86,14 +87,17 @@ const obstacleMat = new THREE.MeshStandardMaterial({ color: 0xa05aff, emissive: 
 let track = buildTrack(arenaRoot, profile.trackType);
 let showcaseCar = null;
 let myCarMesh = null;
+let cockpitRig = null;
 let botCar = null;
 let myId = 'SOLO';
 let mySlot = 0;
 let isPlaying = false;
 let raceCanMove = false;
 let raceStartTime = 0;
-let chaseCamMode = true;
+// 0: KOKPİT (1. Şahıs - Varsayılan!), 1: TAKİP (3. Şahıs), 2: KUŞ BAKIŞI
+let camMode = 0;
 let camShake = 0;
+let wheelAngle = 0;
 let countdownTimers = [];
 let wakeLock = null;
 
@@ -259,8 +263,8 @@ const net = new NetworkClient({
     } else if (msg.type === 'joined') {
       myId = msg.clientId;
       mySlot = msg.spawnIndex || 0;
-      startGame(msg.roomCode, false);
       msg.players.forEach((p) => addRemotePlayer(p));
+      openScanFlow(msg.roomCode, false);
     } else if (msg.type === 'player_joined') {
       addRemotePlayer(msg);
       ui.showTagCard('⚡ YENİ RAKİP', `${msg.id} odaya katıldı`, 1400);
@@ -358,12 +362,15 @@ function resetRace() {
 function startGame(roomLabel, withBot) {
   if (showcaseCar) { arenaRoot.remove(showcaseCar); showcaseCar = null; }
   if (myCarMesh) arenaRoot.remove(myCarMesh);
+  if (cockpitRig) { camera.remove(cockpitRig.group); cockpitRig = null; }
   if (botCar) arenaRoot.remove(botCar.mesh);
   botCar = null;
 
   ui.showHud(roomLabel);
   ui.el.ping.textContent = withBot ? '--' : '...';
   myCarMesh = createCarMesh(arenaRoot, profile.bodyColor, profile.rimColor, profile.carType);
+  cockpitRig = createCockpitRig(profile.bodyColor);
+  camera.add(cockpitRig.group);
   if (withBot) {
     botCar = { mesh: createCarMesh(arenaRoot, '#ff2a85', '#ffe600', 'f1'), dist: 0, lane: 0.8, stunTimer: 0, fireCooldown: 4 };
   }
@@ -383,12 +390,15 @@ function finishMatch(title, xpReward) {
 
 function backToLobby() {
   if (arWorld.active) arWorld.toggle(document.body);
+  scanOverlay.classList.add('hidden');
+  arenaRoot.visible = true;
   isPlaying = false;
   raceCanMove = false;
   cancelCountdown();
   clearArenaObjects();
   clearRemoteCars();
   if (myCarMesh) { arenaRoot.remove(myCarMesh); myCarMesh = null; }
+  if (cockpitRig) { camera.remove(cockpitRig.group); cockpitRig = null; }
   if (botCar) { arenaRoot.remove(botCar.mesh); botCar = null; }
   net.disconnect();
   audio.updateEngine(0, false);
@@ -533,9 +543,10 @@ document.getElementById('btn-solo').onclick = () => launchMode('solo');
 document.getElementById('btn-rematch').onclick = resetRace;
 document.getElementById('btn-back-lobby').onclick = backToLobby;
 
+const CAM_LABELS = ['🏎️ KOKPİT (1. ŞAHIS)', '🎥 TAKİP KAMERASI', '🛸 KUŞ BAKIŞI'];
 document.getElementById('btn-cam-toggle').onclick = () => {
-  chaseCamMode = !chaseCamMode;
-  ui.showTagCard(chaseCamMode ? '🎥 TAKİP KAMERASI' : '🛸 KUŞ BAKIŞI', 'Kamera açısı değişti', 1000);
+  camMode = (camMode + 1) % 3;
+  ui.showTagCard(CAM_LABELS[camMode], 'Kamera açısı değişti', 1000);
 };
 document.getElementById('btn-ar-toggle').onclick = () => arWorld.toggle(document.body);
 document.getElementById('btn-replace').onclick = () => arWorld.resetPlacement();
@@ -930,24 +941,44 @@ function updateEffects(dt) {
 }
 
 function updateCamera(dt) {
-  if (renderer.xr.isPresenting) return; // AR'da kamerayı telefonun kendisi yönetir
+  const showCockpit = isPlaying && camMode === 0 && !renderer.xr.isPresenting;
+  if (cockpitRig) {
+    cockpitRig.group.visible = showCockpit;
+    const steerTarget = ((input.left ? 1 : 0) - (input.right ? 1 : 0)) * 0.95;
+    wheelAngle += (steerTarget - wheelAngle) * smooth(0.75, dt);
+    cockpitRig.wheel.rotation.z = wheelAngle;
+  }
+  if (myCarMesh) myCarMesh.visible = !showCockpit;
+
+  if (renderer.xr.isPresenting) return; // 6DoF AR'da kamerayı telefonun sensörü yönetir
 
   if (isPlaying && myCarMesh) {
-    if (chaseCamMode) {
-      const desired = new THREE.Vector3(
-        carState.x - Math.sin(carState.rot) * 5.2,
-        carState.y + 3.2,
-        carState.z - Math.cos(carState.rot) * 5.2
-      );
+    const fx = Math.sin(carState.rot);
+    const fz = Math.cos(carState.rot);
+
+    if (camMode === 0) {
+      // 1. ŞAHIS KOKPİT: Sürücü koltuğundan sürüş
+      camera.position.set(carState.x + fx * 0.15, carState.y + 0.72, carState.z + fz * 0.15);
+      if (camShake > 0) {
+        camera.position.x += (Math.random() - 0.5) * camShake * 0.4;
+        camera.position.y += (Math.random() - 0.5) * camShake * 0.4;
+        camShake = Math.max(0, camShake - dt * 2.0);
+      }
+      camera.lookAt(carState.x + fx * 10, carState.y + 0.58 - carState.pitch * 3, carState.z + fz * 10);
+      camera.rotation.z += carState.roll * 0.35;
+    } else if (camMode === 1) {
+      // 3. ŞAHIS TAKİP
+      const desired = new THREE.Vector3(carState.x - fx * 5.2, carState.y + 3.2, carState.z - fz * 5.2);
       camera.position.lerp(desired, smooth(0.88, dt));
       if (camShake > 0) {
         camera.position.x += (Math.random() - 0.5) * camShake;
         camera.position.y += (Math.random() - 0.5) * camShake;
         camShake = Math.max(0, camShake - dt * 1.8);
       }
-      camera.lookAt(carState.x + Math.sin(carState.rot) * 2, carState.y + 0.4, carState.z + Math.cos(carState.rot) * 2);
+      camera.lookAt(carState.x + fx * 2, carState.y + 0.4, carState.z + fz * 2);
     } else {
-      camera.position.lerp(new THREE.Vector3(0, 14, 15), smooth(0.9, dt));
+      // KUŞ BAKIŞI
+      camera.position.lerp(new THREE.Vector3(0, 19, 17), smooth(0.9, dt));
       camera.lookAt(0, 0, 0);
     }
   } else if (showcaseCar) {
@@ -1002,7 +1033,7 @@ function animate(now, xrFrame) {
       lastNetSend = now;
       net.send({ type: 'state', x: carState.x, y: carState.y, z: carState.z, rot: carState.rot, p: carState.progress });
     }
-    ui.drawMinimap(track.trackPoints, carState, remoteCars, botCar);
+    ui.drawMinimap(track.trackPoints, carState, remoteCars, botCar, track.worldObstacles);
   }
 
   updateBot(dt);
